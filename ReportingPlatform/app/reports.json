@@ -13,6 +13,18 @@
       }
     },
     {
+      "id": "signins",
+      "title": "Sign-ins & CA",
+      "description": "Sign-ins with the Conditional Access result and matching conditions of every policy, location trust, and successful sign-ins no policy covered.",
+      "script": "Entra/Get-EntraSignInPolicyReport.ps1",
+      "dashboard": "Entra/SignInPolicyDashboard.html",
+      "auth": "graph",
+      "parameters": {
+        "Hours": 24,
+        "MaxSignIns": 25000
+      }
+    },
+    {
       "id": "azure-changes",
       "title": "Azure changes",
       "description": "Resources created, changed and deleted across all subscriptions, and who did it.",

@@ -264,6 +264,7 @@ referenced by each timer.
 | Conditional Access | Mondays 04:30 |
 | Authentication methods | Daily 03:00 |
 | Public exposure | Daily 03:30 |
+| Sign-ins & CA | Daily 01:00 (previous 24 hours, up to 25,000 interactive sign-ins: change `Hours` / `MaxSignIns` in `reports.json`) |
 
 ## Adding a report (= a new tab)
 

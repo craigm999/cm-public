@@ -198,6 +198,64 @@ Open `AuthMethodsDashboard.html` and drop the CSV onto it (or **Sample data** fo
 
 ---
 
+# Sign-ins & Conditional Access
+
+Shows each sign-in with what every Conditional Access policy did to it (applied, blocked, not
+applied, report-only), the conditions that did or didn't match, and whether it came from a trusted
+location, so you can see which policies (and which conditions) block or allow sign-ins, and where
+successful sign-ins aren't covered by any policy.
+
+## 1. Generate the CSV
+
+```powershell
+.\Get-EntraSignInPolicyReport.ps1 -Hours 24 -OutputPath .\signins.csv
+.\Get-EntraSignInPolicyReport.ps1 -Hours 168 -UserPrincipalName alice@contoso.com -IncludeNonInteractive -OutputPath .\alice.csv
+```
+
+Needs `AuditLog.Read.All`, `Policy.Read.All` and `Directory.Read.All` (as a user: Reports Reader,
+Security Reader or Global Reader) and Entra ID P1 / P2. Sign-in logs are kept for 30 days.
+
+| Option | |
+|---|---|
+| `-Hours` | How far back to read (1-720, default 24). |
+| `-IncludeNonInteractive` | Also read non-interactive sign-ins (token refreshes): often 10-100x as many. |
+| `-UserPrincipalName`, `-AppId` | Only these users / apps. |
+| `-MaxSignIns` | Stop after this many, newest first (default 25000). The dashboard says when the limit cut the period short. |
+
+The per-policy condition details (`conditionsSatisfied` / `conditionsNotSatisfied`) only exist in
+the Microsoft Graph **beta** sign-in API, which the script uses for sign-ins.
+
+**Location trust** is *Trusted* (a trusted named location), *Named* (a named location that isn't
+trusted, e.g. a partner range or a country list) or *Untrusted* (not in any named location). It comes
+from the sign-in's network location details, or from matching the IP against your IP named
+locations when those aren't recorded.
+
+The CSV has `SignIn` rows (each with every policy's result encoded in the `Policies` column, plus
+readable `AppliedPolicies`, `BlockedBy` and `ReportOnlyWouldBlock`), `Policy` rows (each policy's
+users, apps, locations, client apps, platforms, risk, grant and session controls in plain words),
+`Location` rows and a `Summary` row.
+
+## 2. View it
+
+Open `SignInPolicyDashboard.html` and drop the CSV onto it (or **Sample data** for a demo).
+
+- **Filters**: result (successful / interrupted / blocked by CA / failed), coverage (an enforced
+  policy applied / none / only report-only), location trust, **policy + outcome + "not applied
+  because"** (e.g. *CA001* → *Not applied* → *location* lists every sign-in that policy skipped because
+  of its location condition), app, client (browser / modern / legacy auth), MFA or single-factor,
+  device compliance, member / guest, country, interactive, and search.
+- **Tiles**: blocked by CA, interrupted (MFA prompts), successful with **no enforced policy**,
+  successful **single-factor outside trusted locations**, report-only policies that would block, and
+  legacy authentication.
+- **Sign-ins over time** by outcome; **Conditional Access policies**: per policy, how many sign-ins
+  it applied to, blocked or skipped and the top reasons it didn't apply (click one for its settings);
+  **location trust** by outcome; **gaps** by app, user and location.
+- **Sign-ins** table: user, app, result and error, the policies that applied (expand *Policy
+  evaluation* for every policy's result and the conditions that did or didn't match, in plain words),
+  location (trust, IP, named location), client and device. **Export these rows** saves the list.
+
+---
+
 ## Running on a schedule
 
 These reports can be run automatically and published in a private, Entra-protected portal: see [ReportingPlatform](../ReportingPlatform/README.md).

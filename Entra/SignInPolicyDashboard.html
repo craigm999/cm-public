@@ -1,0 +1,838 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-ins &amp; Conditional Access</title>
+<!--
+  Dashboard for the CSV produced by Get-EntraSignInPolicyReport.ps1.
+  Fully self-contained: no network requests, the CSV is read locally in the browser.
+-->
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7; --surface: #fcfcfb; --surface-2: #f3f2ee;
+    --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+    --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+    --series-1: #2a78d6; --c-create: #2a78d6; --c-update: #1baf7a; --c-delete: #eb6834;
+    --warning: #fab219; --critical: #d03b3b; --critical-text: #b42f2f; --neutral: #c3c2b7;
+    --accent-wash: rgba(42,120,214,0.10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --page: #0d0d0d; --surface: #1a1a19; --surface-2: #232321;
+      --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+      --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+      --series-1: #3987e5; --c-create: #3987e5; --c-update: #199e70; --c-delete: #d95926;
+      --neutral: #6b6a66; --accent-wash: rgba(57,135,229,0.16); --critical-text: #f07070;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --surface-2: #232321;
+    --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --series-1: #3987e5; --c-create: #3987e5; --c-update: #199e70; --c-delete: #d95926;
+    --neutral: #6b6a66; --accent-wash: rgba(57,135,229,0.16); --critical-text: #f07070;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--ink-2); margin: 0; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+  .card-sub { color: var(--ink-2); font-size: 13px; margin: 0 0 12px; }
+  button, select, input[type=search] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; }
+  button { cursor: pointer; }
+  button:hover { background: var(--surface-2); }
+  button.primary { background: var(--series-1); color: #fff; border-color: transparent; }
+  button.primary:hover { filter: brightness(1.08); }
+  button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; min-width: 0; margin-bottom: 12px; }
+  #drop { border: 1.5px dashed var(--axis); border-radius: 12px; padding: 48px 16px; text-align: center; background: var(--surface); color: var(--ink-2); }
+  #drop.over { border-color: var(--series-1); background: var(--accent-wash); }
+  #drop strong { color: var(--ink); display: block; font-size: 16px; margin-bottom: 6px; }
+  #drop code { background: var(--surface-2); padding: 1px 6px; border-radius: 4px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 16px; }
+  .filters label { color: var(--ink-2); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .filters select { max-width: 260px; }
+  .filters input[type=search] { min-width: 220px; flex: 1 1 220px; max-width: 380px; }
+  .tiles { display: grid; grid-template-columns: minmax(170px, 1.2fr) repeat(7, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 500; }
+  .pill .sw { width: 8px; height: 8px; border-radius: 50%; }
+  .owner { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  .owner + .owner { margin-top: 2px; }
+  .st-bad { color: var(--critical-text); font-weight: 600; font-size: 12px; }
+  ul.findings { margin: 0; padding-left: 16px; }
+  ul.findings li + li { margin-top: 2px; }
+  .rbac-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .rbac-filters label { color: var(--ink-2); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .tile { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); }
+  button.tile:hover { background: var(--surface-2); }
+  .tile[aria-pressed="true"] { border-color: var(--series-1); box-shadow: inset 0 0 0 1px var(--series-1); background: var(--accent-wash); }
+  .tile .label { color: var(--ink-2); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .tile .value { font-size: 30px; font-weight: 600; line-height: 1.15; }
+  .tile .meta { color: var(--muted); font-size: 12px; }
+  .tile.hero .value { font-size: 48px; }
+  .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; display: inline-block; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--ink-2); margin: 0 0 10px; padding: 0; list-style: none; }
+  .legend li { display: flex; align-items: center; gap: 6px; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .hit { cursor: pointer; }
+  .hit:hover .mark, .hit:focus .mark { filter: brightness(1.12); }
+  .hit:focus { outline: none; }
+  .hit:focus .mark { stroke: var(--ink); stroke-width: 1.5; }
+  #tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.12); opacity: 0; transition: opacity .1s; max-width: 320px; }
+  #tip .v { font-size: 14px; font-weight: 600; }
+  #tip .k { color: var(--ink-2); }
+  #tip .row { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  #tip .row .n { font-weight: 600; font-variant-numeric: tabular-nums; }
+  #tip .key { width: 12px; height: 2px; border-radius: 1px; display: inline-block; margin-right: 6px; vertical-align: middle; }
+  #tip .hint { color: var(--muted); margin-top: 4px; }
+  .table-head { display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .focus-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-wash); border: 1px solid var(--series-1); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 13px; max-width: 100%; }
+  .focus-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .focus-chip button { border: 0; background: transparent; padding: 0 6px; border-radius: 999px; font-size: 15px; line-height: 1; }
+  .table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; max-height: 640px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  th { position: sticky; top: 0; background: var(--surface-2); font-weight: 600; color: var(--ink-2); white-space: nowrap; z-index: 1; }
+  th.sortable { cursor: pointer; user-select: none; }
+  th .arrow { color: var(--muted); margin-left: 4px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  td.res { min-width: 200px; max-width: 320px; overflow-wrap: anywhere; }
+  td.wide { min-width: 160px; max-width: 280px; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .ct { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 500; }
+  .ct .sw { width: 8px; height: 8px; border-radius: 50%; }
+  .tag { display: inline-flex; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--ink-2); white-space: nowrap; margin: 0 4px 2px 0; }
+  .link { color: inherit; background: none; border: 0; padding: 0; text-align: left; font: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 2px; }
+  .link:hover { text-decoration-color: var(--ink); background: none; }
+  tr:last-child td { border-bottom: 0; }
+  .more { margin-top: 10px; color: var(--ink-2); font-size: 13px; display: flex; gap: 10px; align-items: center; }
+  .banner { border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--border); display: flex; gap: 10px; }
+  .banner .ico { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--warning); color: #0b0b0b; font-weight: 700; font-size: 12px; display: grid; place-items: center; margin-top: 1px; }
+  details.data { margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+  details.data summary { cursor: pointer; }
+  details.data .table-scroll { margin-top: 8px; max-height: 300px; }
+  footer { margin-top: 24px; color: var(--muted); font-size: 12px; }
+  footer p { margin: 4px 0; }
+  @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 640px) {
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tile.hero { grid-column: 1 / -1; }
+    .tile .value { font-size: 26px; } .tile.hero .value { font-size: 40px; }
+  }
+  .hidden { display: none !important; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; font-size: 12px; }
+  .pill .sw { width: 8px; height: 8px; border-radius: 50%; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--ink-2); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .chip .sw { width: 7px; height: 7px; border-radius: 50%; }
+  details.eval summary { cursor: pointer; color: var(--ink-2); font-size: 12px; margin-top: 4px; }
+  details.eval ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; }
+  details.eval li { padding: 4px 0; border-top: 1px dashed var(--grid); }
+  details.eval li .pname { font-weight: 500; }
+  details.eval li .why { color: var(--ink-2); }
+  td.si-user { min-width: 170px; max-width: 240px; overflow-wrap: anywhere; }
+  td.si-ca { min-width: 280px; max-width: 440px; }
+  td.si-loc { min-width: 150px; }
+  .poltab td { vertical-align: middle; }
+  .poltab tr.sel td { background: var(--accent-wash); }
+  .poltab tr { cursor: pointer; }
+  .minibar { display: flex; height: 10px; border-radius: 3px; overflow: hidden; min-width: 120px; background: var(--surface-2); }
+  .minibar span { display: block; height: 100%; }
+  .why-list { color: var(--ink-2); font-size: 12px; }
+  .poldetail { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; background: var(--surface-2); font-size: 13px; display: grid; grid-template-columns: 140px 1fr; gap: 4px 12px; }
+  .poldetail .k { color: var(--ink-2); }
+  .filters .wide-sel { max-width: 320px; }
+  .gapgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 900px) { .gapgrid { grid-template-columns: minmax(0, 1fr); } .poldetail { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Sign-ins &amp; Conditional Access</h1>
+      <p class="sub" id="subtitle">Which policies applied, blocked or missed each sign-in, why, and from where</p>
+    </div>
+    <div class="actions">
+      <input type="file" id="file" accept=".csv,text/csv" class="hidden">
+      <button class="primary" id="btnLoad" type="button">Load CSV…</button>
+      <button id="btnSample" type="button">Sample data</button>
+    </div>
+  </header>
+
+  <div id="drop">
+    <strong>Drop the sign-in CSV here</strong>
+    Generate it with <code>.\Get-EntraSignInPolicyReport.ps1 -Hours 24 -OutputPath .\signins.csv</code>, then drop it here or use <em>Load CSV</em>.<br>
+    The file is read in your browser only; nothing is uploaded.
+  </div>
+
+  <main id="dash" class="hidden">
+    <div id="banners"></div>
+    <div class="filters" role="group" aria-label="Filters">
+      <label>Result <select id="fResult">
+        <option value="">Any result</option><option value="Success">Successful</option><option value="Interrupted">Interrupted (MFA etc.)</option>
+        <option value="Blocked">Blocked by Conditional Access</option><option value="Failure">Failed (other reasons)</option></select></label>
+      <label>Coverage <select id="fCov">
+        <option value="">Any</option><option value="enforced">An enforced policy applied</option><option value="none">No enforced policy applied</option>
+        <option value="reportonly">Only report-only policies applied</option></select></label>
+      <label>Location <select id="fTrust">
+        <option value="">Any location</option><option value="Trusted">Trusted location</option><option value="nottrusted">Not trusted (named or unknown)</option>
+        <option value="Named">Named, not trusted</option><option value="Untrusted">Not a named location</option></select></label>
+      <label>Policy <select id="fPolicy" class="wide-sel"><option value="">Any policy</option></select></label>
+      <label>Outcome <select id="fOutcome">
+        <option value="">Any outcome</option><option value="S">Applied (grant satisfied)</option><option value="F">Failed / blocked</option><option value="N">Not applied</option>
+        <option value="RF">Report-only: would block / prompt</option><option value="RS">Report-only: would apply</option><option value="RN">Report-only: not applied</option></select></label>
+      <label>Not applied because <select id="fWhy"><option value="">Any condition</option></select></label>
+      <label>App <select id="fApp" class="wide-sel"><option value="">Any app</option></select></label>
+      <label>Client <select id="fClient">
+        <option value="">Any client</option><option value="browser">Browser</option><option value="modern">Mobile apps &amp; desktop clients</option><option value="legacy">Legacy authentication</option></select></label>
+      <label>Auth <select id="fAuth"><option value="">Any</option><option value="mfa">Multi-factor</option><option value="single">Single-factor</option></select></label>
+      <label>Device <select id="fDevice"><option value="">Any device</option><option value="compliant">Compliant</option><option value="managed">Managed, not compliant</option><option value="unmanaged">Unmanaged</option></select></label>
+      <label>User type <select id="fUserType"><option value="">Members &amp; guests</option><option value="member">Members</option><option value="guest">Guests</option></select></label>
+      <label>Country <select id="fCountry"><option value="">Any country</option></select></label>
+      <label>Sign-in type <select id="fInter"><option value="">Interactive &amp; non-interactive</option><option value="1">Interactive</option><option value="0">Non-interactive</option></select></label>
+      <input type="search" id="fSearch" placeholder="Search user, IP, app, policy, error" aria-label="Search">
+      <button type="button" id="btnReset">Clear filters</button>
+    </div>
+
+    <section class="tiles" id="tiles" aria-label="Summary"></section>
+
+    <section class="card">
+      <h2>Sign-ins over time</h2>
+      <p class="card-sub" id="timeSub">By outcome. Hover for the breakdown; click a bar to list those sign-ins.</p>
+      <ul class="legend" id="lgTime"></ul>
+      <div class="chart" id="chTime"></div>
+      <details class="data"><summary>Show data</summary><div class="table-scroll" id="tbTime"></div></details>
+    </section>
+
+    <section class="card">
+      <div class="table-head">
+        <div><h2>Conditional Access policies</h2>
+          <p class="card-sub" style="margin:0">What each policy did to the sign-ins in view, and the conditions that kept it from applying. Click a policy to filter the sign-ins and see its settings.</p></div>
+      </div>
+      <div id="polDetail"></div>
+      <ul class="legend" id="lgPol"></ul>
+      <div class="table-scroll" style="max-height:520px"><table class="poltab"><thead><tr id="polHead"></tr></thead><tbody id="polBody"></tbody></table></div>
+    </section>
+
+    <div class="grid2">
+      <section class="card">
+        <h2>Location trust</h2>
+        <p class="card-sub">Sign-ins by where they came from. Click a bar to filter.</p>
+        <ul class="legend" id="lgTrust"></ul>
+        <div class="chart" id="chTrust"></div>
+        <details class="data"><summary>Show data</summary><div class="table-scroll" id="tbTrust"></div></details>
+      </section>
+      <section class="card">
+        <h2>Named locations</h2>
+        <p class="card-sub">Trusted locations are what policies' "All trusted locations" refers to.</p>
+        <div class="table-scroll" style="max-height:260px"><table><thead><tr id="locHead"></tr></thead><tbody id="locBody"></tbody></table></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Gaps: successful sign-ins no enforced policy applied to</h2>
+      <p class="card-sub" id="gapSub">Click a row to list them.</p>
+      <div class="gapgrid" id="gaps"></div>
+    </section>
+
+    <section class="card">
+      <div class="table-head">
+        <div><h2 id="siTitle">Sign-ins</h2><p class="card-sub" id="siSub" style="margin:0"></p></div>
+        <div class="actions"><span id="focusChip"></span><button type="button" id="btnExport">Export these rows</button></div>
+      </div>
+      <div class="table-scroll"><table><thead><tr id="siHead"></tr></thead><tbody id="siBody"></tbody></table></div>
+      <div class="more" id="siMore"></div>
+    </section>
+
+    <footer>
+      <p>Outcomes: <strong>Blocked</strong> – Conditional Access refused the sign-in. <strong>Interrupted</strong> – the user was asked for more (usually MFA); the follow-up sign-in shows whether they completed it. <strong>No enforced policy applied</strong> – the sign-in succeeded and no enabled policy's conditions matched it (report-only policies don't count). Location trust comes from the sign-in's network location details, or from matching its IP address to your IP named locations.</p>
+      <p>"Not applied because" lists the conditions that didn't match for that policy: for example <em>location</em> when the policy excludes trusted locations and the sign-in came from one, or <em>users</em> when the user is excluded or not included.</p>
+    </footer>
+  </main>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const fmtInt = new Intl.NumberFormat();
+  const pct = (n, d) => d ? Math.round(100 * n / d) + '%' : '–';
+  const OUT = [
+    { key: 'covered', label: 'Successful, policy applied', color: 'var(--c-update)' },
+    { key: 'gap', label: 'Successful, no enforced policy', color: 'var(--warning)' },
+    { key: 'interrupted', label: 'Interrupted (MFA etc.)', color: 'var(--series-1)' },
+    { key: 'blocked', label: 'Blocked by Conditional Access', color: 'var(--critical)' },
+    { key: 'failed', label: 'Failed (other)', color: 'var(--neutral)' },
+  ];
+  const RES = {
+    S: { label: 'Applied', color: 'var(--c-update)' }, F: { label: 'Failed / blocked', color: 'var(--critical)' }, N: { label: 'Not applied', color: 'var(--neutral)' },
+    RS: { label: 'Report-only: would apply', color: 'var(--c-create)' }, RF: { label: 'Report-only: would block / prompt', color: 'var(--warning)' },
+    RI: { label: 'Report-only: would interrupt', color: 'var(--warning)' }, RN: { label: 'Report-only: not applied', color: 'var(--neutral)' },
+  };
+  const COND = { app: 'app', users: 'user', location: 'location', clientApp: 'client app type', platform: 'device platform', device: 'device filter / state',
+    signInRisk: 'sign-in risk', userRisk: 'user risk', authFlow: 'authentication flow', insiderRisk: 'insider risk', time: 'time', ip: 'IP address', client: 'client', servicePrincipal: 'service principal', spRisk: 'service principal risk' };
+  const condText = (c) => COND[c] || c;
+  const LEGACY = /exchange activesync|other clients|imap|pop|smtp|mapi|exchange web services|autodiscover|offline address book|reporting web services|universal outlook|exchange online powershell|authenticated smtp/i;
+  const TRUST_COLOR = { Trusted: 'var(--c-update)', Named: 'var(--warning)', Untrusted: 'var(--c-delete)' };
+  const TRUST_LABEL = { Trusted: 'Trusted location', Named: 'Named, not trusted', Untrusted: 'Not a named location' };
+
+  let SI = [], POL = new Map(), LOCS = [], SUM = {}, META = {};
+  let focus = null, page = 200, sort = { key: 'time', dir: -1 }, view = [];
+
+  // ---------------------------------------------------------------- CSV ----
+  function parseCsv(text) {
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const rows = []; let row = []; let field = ''; let q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; } else field += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(field); field = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(field); field = ''; rows.push(row); row = []; }
+      else field += c;
+    }
+    if (field !== '' || row.length) { row.push(field); rows.push(row); }
+    const head = rows.shift() || [];
+    return rows.filter(r => r.length > 1 || r[0]).map(r => { const o = {}; head.forEach((h, i) => o[h.trim()] = (r[i] ?? '').trim()); return o; });
+  }
+  const date = (s) => { if (!s) return null; const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s + 'Z'); return isNaN(d) ? null : d; };
+  const fmtDT = (d) => d ? d.toISOString().slice(0, 16).replace('T', ' ') : '';
+  const fmtD = (d) => d ? d.toISOString().slice(0, 10) : '';
+  const dayKey = (d) => d.toISOString().slice(0, 10);
+  const shortType = (t) => (t || '').replace(/^Microsoft\./, '');
+  const bool = (v) => /^true$/i.test(v || '');
+
+  function load(text, source) {
+    const rows = parseCsv(text);
+    if (!rows.length || !('RecordType' in rows[0]) || !('Policies' in rows[0]) || !('LocationTrust' in rows[0])) {
+      alert('This does not look like a Get-EntraSignInPolicyReport.ps1 CSV (missing RecordType / Policies / LocationTrust columns).');
+      return;
+    }
+    SI = []; POL = new Map(); LOCS = []; SUM = {};
+    rows.forEach(r => {
+      if (r.RecordType === 'Policy') POL.set(+r.PolicyIndex, { idx: +r.PolicyIndex, id: r.PolicyId, name: r.PolicyName, state: r.PolicyState, users: r.PolicyUsers, apps: r.PolicyApps,
+        locations: r.PolicyLocations, exclTrusted: bool(r.PolicyExcludesTrusted), clientApps: r.PolicyClientApps, platforms: r.PolicyPlatforms, risk: r.PolicyRisk, grant: r.PolicyGrant, session: r.PolicySession });
+      else if (r.RecordType === 'Location') LOCS.push({ name: r.LocationName, type: r.LocationType, trusted: bool(r.LocationTrusted), ranges: r.LocationRanges });
+      else if (r.RecordType === 'Summary') SUM = r;
+    });
+    rows.forEach((r, i) => {
+      if (r.RecordType !== 'SignIn') return;
+      const pols = (r.Policies || '').split(';').filter(Boolean).map(e => { const [p, c, sat, not] = e.split('|'); return { p: +p, r: c, sat: sat ? sat.split('+') : [], not: not ? not.split('+') : [] }; });
+      const err = +r.ErrorCode || 0, blocked = bool(r.CABlocked);
+      const enforced = pols.some(x => x.r === 'S' || x.r === 'F'), ro = pols.some(x => x.r === 'RS' || x.r === 'RF' || x.r === 'RI');
+      const outcome = r.Result === 'Success' ? (enforced ? 'covered' : 'gap') : blocked ? 'blocked' : r.Result === 'Interrupted' ? 'interrupted' : 'failed';
+      const client = /browser/i.test(r.ClientApp) ? 'browser' : LEGACY.test(r.ClientApp || '') ? 'legacy' : 'modern';
+      SI.push({ i, t: date(r.Time), upn: r.UserPrincipalName, name: r.UserDisplayName, userType: (r.UserType || '').toLowerCase(), app: r.App || r.AppId, resource: r.Resource,
+        clientApp: r.ClientApp, client, inter: bool(r.Interactive), result: r.Result, err, reason: r.FailureReason, blocked, ca: r.CAStatus,
+        mfa: /multi/i.test(r.AuthRequirement || ''), ip: r.IpAddress, country: r.Country, city: r.City, trust: r.LocationTrust || 'Untrusted', named: r.NamedLocations,
+        os: r.DeviceOS, browser: r.Browser, compliant: bool(r.DeviceCompliant), managed: bool(r.DeviceManaged), trustType: r.DeviceTrustType, risk: r.SignInRisk,
+        grant: r.GrantControls, pols, enforced, ro, outcome, raw: r });
+    });
+    SI.sort((a, b) => (b.t || 0) - (a.t || 0));
+    META = { source, generated: date(SUM.ReportGeneratedUtc || (rows.find(r => r.ReportGeneratedUtc) || {}).ReportGeneratedUtc), start: date(SUM.PeriodStartUtc), oldest: date(SUM.OldestSignInUtc) };
+    fill('fPolicy', 'Any policy', [...POL.values()].filter(p => SI.some(s => s.pols.some(x => x.p === p.idx))).map(p => [p.idx, `${p.name}${p.state === 'enabled' ? '' : p.state === 'disabled' ? ' (off)' : p.state === 'deleted' ? ' (deleted)' : ' (report-only)'}`]));
+    fill('fWhy', 'Any condition', [...new Set(SI.flatMap(s => s.pols.flatMap(x => x.not)))].sort().map(c => [c, condText(c)]));
+    fill('fApp', 'Any app', [...new Set(SI.map(s => s.app).filter(Boolean))].sort().map(a => [a, a]));
+    fill('fCountry', 'Any country', [...new Set(SI.map(s => s.country).filter(Boolean))].sort().map(c => [c, c]));
+    focus = null; page = 200;
+    $('drop').classList.add('hidden'); $('dash').classList.remove('hidden');
+    const span = META.start && META.generated ? `${fmtDT(META.start)} to ${fmtDT(META.generated)} UTC` : '';
+    $('subtitle').textContent = [source, span, `${fmtInt.format(SI.length)} sign-ins${bool(SUM.IncludesNonInteractive) ? ' (incl. non-interactive)' : ' (interactive)'}`, SUM.Filters].filter(Boolean).join(' · ');
+    render();
+  }
+  function fill(id, first, items) { const s = $(id); const v = s.value; s.replaceChildren(new Option(first, '')); items.forEach(([val, label]) => s.add(new Option(label, val))); s.value = [...s.options].some(o => o.value === v) ? v : ''; }
+
+  // ------------------------------------------------------------ scoping ----
+  function f() {
+    return { result: $('fResult').value, cov: $('fCov').value, trust: $('fTrust').value, policy: $('fPolicy').value ? +$('fPolicy').value : 0, outcome: $('fOutcome').value, why: $('fWhy').value,
+      app: $('fApp').value, client: $('fClient').value, auth: $('fAuth').value, device: $('fDevice').value, userType: $('fUserType').value, country: $('fCountry').value, inter: $('fInter').value,
+      q: $('fSearch').value.trim().toLowerCase() };
+  }
+  function policyMatch(s, F) {
+    if (!F.policy && !F.outcome && !F.why) return true;
+    return s.pols.some(x => (!F.policy || x.p === F.policy) && (!F.outcome || x.r === F.outcome || (F.outcome === 'RF' && x.r === 'RI')) && (!F.why || x.not.includes(F.why)));
+  }
+  function scoped(skip) {
+    const F = f(); skip = skip || {};
+    return SI.filter(s => {
+      if (F.result && !skip.result) { if (F.result === 'Blocked' ? !s.blocked : F.result === 'Failure' ? (s.result !== 'Failure' || s.blocked) : s.result !== F.result) return false; }
+      if (F.cov) { if (F.cov === 'enforced' && !s.enforced) return false; if (F.cov === 'none' && s.enforced) return false; if (F.cov === 'reportonly' && (s.enforced || !s.ro)) return false; }
+      if (F.trust && !skip.trust) { if (F.trust === 'nottrusted' ? s.trust === 'Trusted' : s.trust !== F.trust) return false; }
+      if (!skip.policy && !policyMatch(s, F)) return false;
+      if (F.app && s.app !== F.app) return false;
+      if (F.client && s.client !== F.client) return false;
+      if (F.auth && (F.auth === 'mfa') !== s.mfa) return false;
+      if (F.device) { const d = s.compliant ? 'compliant' : s.managed ? 'managed' : 'unmanaged'; if (d !== F.device) return false; }
+      if (F.userType && s.userType !== F.userType) return false;
+      if (F.country && s.country !== F.country) return false;
+      if (F.inter && (F.inter === '1') !== s.inter) return false;
+      if (F.q) {
+        const pn = s.pols.filter(x => x.r !== 'N' && x.r !== 'RN').map(x => (POL.get(x.p) || {}).name || '').join(' ');
+        if (!`${s.upn} ${s.name} ${s.ip} ${s.app} ${s.resource} ${s.reason} ${s.err} ${s.named} ${s.city} ${pn}`.toLowerCase().includes(F.q)) return false;
+      }
+      return true;
+    });
+  }
+  function focusMatch(s) {
+    if (!focus) return true;
+    switch (focus.kind) {
+      case 'bucket': return s.t && s.t >= focus.from && s.t < focus.to && (!focus.outcome || s.outcome === focus.outcome);
+      case 'outcome': return s.outcome === focus.value;
+      case 'untrustedSingle': return s.result === 'Success' && !s.mfa && s.trust !== 'Trusted';
+      case 'legacy': return s.client === 'legacy';
+      case 'roblock': return s.pols.some(x => x.r === 'RF' || x.r === 'RI');
+      case 'gapApp': return s.outcome === 'gap' && s.app === focus.value;
+      case 'gapUser': return s.outcome === 'gap' && s.upn === focus.value;
+      case 'gapTrust': return s.outcome === 'gap' && s.trust === focus.value;
+      case 'user': return s.upn === focus.value;
+      case 'correlation': return s.raw.CorrelationId === focus.value;
+    }
+    return true;
+  }
+  function setFocus(fc) {
+    const same = focus && fc && JSON.stringify(focus) === JSON.stringify(fc);
+    focus = same ? null : fc; page = 200;
+    render();
+    if (focus) $('siTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // ------------------------------------------------------------ helpers ----
+  // ------------------------------------------------------------ helpers ----
+  const tip = $('tip');
+  function showTipNodes(evt, nodes) {
+    tip.replaceChildren(...nodes);
+    let x, y;
+    if (evt.type !== 'focus' && evt.clientX != null) { x = evt.clientX; y = evt.clientY; }
+    else { const b = evt.currentTarget.getBoundingClientRect(); x = b.left + b.width / 2; y = b.top; }
+    tip.style.opacity = '1';
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = x + 12, top = y - th - 12;
+    if (left + tw > innerWidth - 8) left = x - tw - 12;
+    if (top < 8) top = y + 16;
+    tip.style.left = Math.max(8, left) + 'px'; tip.style.top = top + 'px';
+  }
+  function showTip(evt, value, label, hint) { const n = [el('div', 'v', value), el('div', 'k', label)]; if (hint) n.push(el('div', 'hint', hint)); showTipNodes(evt, n); }
+  const hideTip = () => { tip.style.opacity = '0'; };
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function svgEl(tag, attrs, parent) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.append(e); return e; }
+  function clickable(node, fn) { node.setAttribute('tabindex', '0'); node.setAttribute('role', 'button'); node.addEventListener('click', fn); node.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } }); }
+  function tipOn(node, fn) { node.addEventListener('pointermove', fn); node.addEventListener('focus', fn); node.addEventListener('pointerleave', hideTip); node.addEventListener('blur', hideTip); }
+  const truncate = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+  function niceTicks(v) {
+    // whole-number axis: step from 1, 2, 5 x 10^n so that ~4 steps cover v
+    const raw = Math.max(1, v) / 4; const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = Math.max(1, [1, 2, 5, 10].map(m => m * p).find(x => x >= raw));
+    const n = Math.max(1, Math.ceil(Math.max(1, v) / step));
+    return { max: n * step, step, n };
+  }
+  function legend(host, items) { host.replaceChildren(...items.map(it => { const li = el('li'); const sw = el('span', 'sw'); sw.style.background = it.color; li.append(sw, document.createTextNode(it.label)); return li; })); }
+  function dataTable(host, head, rows) {
+    const t = el('table'); const tr = el('tr'); head.forEach(h => tr.append(el('th', '', h)));
+    const th = el('thead'); th.append(tr); t.append(th); const tb = el('tbody');
+    rows.forEach(r => { const row = el('tr'); r.forEach((v, i) => row.append(el('td', i ? 'num' : '', v))); tb.append(row); });
+    t.append(tb); host.replaceChildren(t);
+  }
+  function sortHeader(headEl, cols, state, onChange) {
+    headEl.replaceChildren();
+    cols.forEach(c => {
+      const th = el('th', c.get ? 'sortable' : '', c.label); th.scope = 'col';
+      if (c.get) {
+        th.tabIndex = 0;
+        th.setAttribute('aria-sort', state.key === c.key ? (state.dir > 0 ? 'ascending' : 'descending') : 'none');
+        if (state.key === c.key) th.append(el('span', 'arrow', state.dir > 0 ? '▲' : '▼'));
+        const act = () => { if (state.key === c.key) state.dir = -state.dir; else { state.key = c.key; state.dir = c.desc ? -1 : 1; } onChange(); };
+        th.addEventListener('click', act); th.addEventListener('keydown', e => { if (e.key === 'Enter') act(); });
+      }
+      headEl.append(th);
+    });
+  }
+  function sortBy(arr, cols, state) { const c = cols.find(x => x.key === state.key); if (!c) return arr; return [...arr].sort((a, b) => { const x = c.get(a), y = c.get(b); return (x < y ? -1 : x > y ? 1 : 0) * state.dir; }); }
+  function pill(text, color) { const p = el('span', 'pill'); const d = el('span', 'sw'); d.style.background = color; p.append(d, document.createTextNode(text)); return p; }
+  function chip(text, color, title) { const c = el('span', 'chip'); if (color) { const d = el('span', 'sw'); d.style.background = color; c.append(d); } c.append(document.createTextNode(text)); if (title) c.title = title; return c; }
+  const polName = (idx) => (POL.get(idx) || { name: `Policy ${idx}` }).name;
+  function whyText(x) {
+    if (!x.not.length) return x.r === 'N' || x.r === 'RN' ? 'Not applied' : '';
+    const p = POL.get(x.p) || {};
+    return 'Didn\'t match: ' + x.not.map(c => {
+      if (c === 'location' && p.locations) return `location (policy: ${p.locations})`;
+      if (c === 'users' && p.users) return `user (policy: ${p.users})`;
+      if (c === 'app' && p.apps) return `app (policy: ${p.apps})`;
+      if (c === 'clientApp' && p.clientApps) return `client app type (policy: ${p.clientApps})`;
+      if (c === 'platform' && p.platforms) return `device platform (policy: ${p.platforms})`;
+      return condText(c);
+    }).join('; ');
+  }
+
+  // --------------------------------------------------------------- tiles ---
+  function renderTiles(ss) {
+    const t = $('tiles'); t.replaceChildren();
+    const users = new Set(ss.map(s => s.upn)).size;
+    const n = (fn) => ss.filter(fn).length;
+    const defs = [
+      { hero: true, label: 'Sign-ins', value: ss.length, meta: `${fmtInt.format(users)} users` },
+      { label: 'Successful', value: n(s => s.result === 'Success'), color: 'var(--c-update)', meta: `${pct(n(s => s.result === 'Success'), ss.length)} of sign-ins` },
+      { label: 'Blocked by CA', value: n(s => s.blocked), color: 'var(--critical)', f: { kind: 'outcome', value: 'blocked', label: 'Blocked by Conditional Access' } },
+      { label: 'Interrupted', value: n(s => s.outcome === 'interrupted'), color: 'var(--series-1)', meta: 'MFA or other prompt', f: { kind: 'outcome', value: 'interrupted', label: 'Interrupted sign-ins' } },
+      { label: 'No enforced policy', value: n(s => s.outcome === 'gap'), color: 'var(--warning)', meta: 'successful, not covered', f: { kind: 'outcome', value: 'gap', label: 'Successful, no enforced policy applied' } },
+      { label: 'Single-factor, not trusted', value: n(s => s.result === 'Success' && !s.mfa && s.trust !== 'Trusted'), color: 'var(--c-delete)', meta: 'successful, outside trusted locations', f: { kind: 'untrustedSingle', label: 'Successful single-factor sign-ins outside trusted locations' } },
+      { label: 'Report-only would block', value: n(s => s.pols.some(x => x.r === 'RF' || x.r === 'RI')), meta: 'or prompt', f: { kind: 'roblock', label: 'Report-only policies would block / prompt' } },
+      { label: 'Legacy authentication', value: n(s => s.client === 'legacy'), meta: 'old protocols, no MFA possible', f: { kind: 'legacy', label: 'Legacy authentication sign-ins' } },
+    ];
+    defs.forEach(d => {
+      const b = el(d.f ? 'button' : 'div', 'tile' + (d.hero ? ' hero' : '')); if (d.f) { b.type = 'button'; b.setAttribute('aria-pressed', focus && focus.label === d.f.label ? 'true' : 'false'); b.addEventListener('click', () => setFocus(d.f)); }
+      const l = el('span', 'label'); if (d.color) { const s = el('span', 'sw'); s.style.background = d.color; l.append(s); } l.append(document.createTextNode(d.label));
+      b.append(l, el('span', 'value', fmtInt.format(d.value))); if (d.meta) b.append(el('span', 'meta', d.meta));
+      t.append(b);
+    });
+  }
+
+  // ------------------------------------------------------------ timeline ---
+  function renderTime(ss) {
+    const host = $('chTime'); legend($('lgTime'), OUT);
+    const times = ss.map(s => s.t).filter(Boolean);
+    if (!times.length) { host.replaceChildren(el('p', 'muted', 'No sign-ins in view.')); $('tbTime').replaceChildren(); return; }
+    const min = Math.min(...times.map(Number)), max = Math.max(...times.map(Number));
+    const H1 = 3600000, D1 = 24 * H1;
+    const step = max - min > 4 * D1 ? D1 : max - min > 36 * H1 ? 3 * H1 : H1;
+    const start = Math.floor(min / step) * step, nB = Math.max(1, Math.ceil((max + 1 - start) / step));
+    const buckets = Array.from({ length: nB }, (_, i) => Object.assign({ from: start + i * step, to: start + (i + 1) * step, total: 0 }, ...OUT.map(o => ({ [o.key]: 0 }))));
+    ss.forEach(s => { if (!s.t) return; const b = buckets[Math.min(nB - 1, Math.floor((s.t - start) / step))]; b[s.outcome]++; b.total++; });
+    const W = Math.max(300, host.clientWidth), H = 220, padL = 40, padB = 26, plotW = W - padL - 8, plotH = H - padB - 8;
+    const tk = niceTicks(Math.max(...buckets.map(b => b.total)));
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': 'Sign-ins over time by outcome' });
+    for (let i = 0; i <= tk.n; i++) {
+      const y = 8 + plotH - plotH * (i * tk.step) / tk.max;
+      svgEl('line', { x1: padL, x2: W - 8, y1: y, y2: y, stroke: i ? 'var(--grid)' : 'var(--axis)' }, svg);
+      svgEl('text', { x: padL - 6, y: y + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)' }, svg).textContent = fmtInt.format(i * tk.step);
+    }
+    const bw = plotW / nB, gapW = Math.min(4, bw * 0.2);
+    const fmtB = (b) => step >= D1 ? new Date(b.from).toISOString().slice(5, 10) : new Date(b.from).toISOString().slice(11, 16);
+    const labelEvery = Math.ceil(nB / Math.max(1, Math.floor(plotW / 56)));
+    buckets.forEach((b, i) => {
+      const x = padL + i * bw + gapW / 2, w = Math.max(1, bw - gapW);
+      const g = svgEl('g', { class: 'hit', 'aria-label': `${fmtB(b)}: ${b.total} sign-ins` }, svg);
+      svgEl('rect', { x: padL + i * bw, y: 8, width: bw, height: plotH, fill: 'transparent' }, g);
+      let y = 8 + plotH; const vis = OUT.filter(o => b[o.key]);
+      vis.forEach((o, oi) => {
+        const h = plotH * b[o.key] / tk.max, top = y - h + (oi > 0 ? 1 : 0);
+        const last = oi === vis.length - 1, r = last ? Math.min(3, w / 2, h) : 0;
+        const d = last ? `M${x},${y}V${top + r}Q${x},${top} ${x + r},${top}H${x + w - r}Q${x + w},${top} ${x + w},${top + r}V${y}Z` : `M${x},${y}V${top}H${x + w}V${y}Z`;
+        svgEl('path', { d, fill: o.color, class: 'mark' }, g); y -= h;
+      });
+      if (i % labelEvery === 0) svgEl('text', { x: x + w / 2, y: H - 8, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--muted)' }, svg).textContent = fmtB(b);
+      tipOn(g, e => {
+        const n = [el('div', 'v', `${fmtInt.format(b.total)} sign-ins`), el('div', 'k', `${new Date(b.from).toISOString().slice(0, 16).replace('T', ' ')} UTC, ${step >= D1 ? 'day' : step / H1 + 'h'}`)];
+        OUT.forEach(o => { if (!b[o.key]) return; const r = el('div', 'row'); const l = el('span'); const k = el('span', 'key'); k.style.background = o.color; l.append(k, document.createTextNode(o.label)); r.append(l, el('span', 'n', fmtInt.format(b[o.key]))); n.push(r); });
+        n.push(el('div', 'hint', 'click to list')); showTipNodes(e, n);
+      });
+      clickable(g, () => setFocus({ kind: 'bucket', from: b.from, to: b.to, label: `Sign-ins ${new Date(b.from).toISOString().slice(0, 16).replace('T', ' ')} UTC` }));
+    });
+    host.replaceChildren(svg);
+    const tw = el('div'); dataTable(tw, ['Period (UTC)', ...OUT.map(o => o.label), 'Total'], buckets.map(b => [new Date(b.from).toISOString().slice(0, 16).replace('T', ' '), ...OUT.map(o => fmtInt.format(b[o.key])), fmtInt.format(b.total)]));
+    $('tbTime').replaceChildren(tw.firstChild);
+    $('timeSub').textContent = `By outcome, per ${step >= D1 ? 'day' : step / H1 === 1 ? 'hour' : step / H1 + ' hours'}. Hover for the breakdown; click a bar to list those sign-ins.`;
+  }
+
+  // ------------------------------------------------------------ policies ---
+  function renderPolicies(ss) {
+    const F = f();
+    const ssAll = scoped({ policy: true });   // policy outcomes reflect the other filters, not the policy filter itself
+    const stats = new Map();
+    ssAll.forEach(s => s.pols.forEach(x => {
+      let o = stats.get(x.p); if (!o) { o = { S: 0, F: 0, N: 0, RS: 0, RF: 0, RN: 0, why: {} }; stats.set(x.p, o); }
+      o[x.r === 'RI' ? 'RF' : x.r]++;
+      if (x.r === 'N' || x.r === 'RN') x.not.forEach(c => o.why[c] = (o.why[c] || 0) + 1);
+    }));
+    legend($('lgPol'), [{ label: 'Applied', color: RES.S.color }, { label: 'Failed / blocked', color: RES.F.color }, { label: 'Report-only: would apply', color: RES.RS.color }, { label: 'Report-only: would block / prompt', color: RES.RF.color }, { label: 'Not applied', color: RES.N.color }]);
+    $('polHead').replaceChildren(...['Policy', 'Grant', 'Applied', 'Failed / blocked', 'Not applied', 'Outcome mix', 'Not applied because'].map(h => el('th', '', h)));
+    const body = $('polBody'); body.replaceChildren();
+    const order = { enabled: 0, enabledForReportingButNotEnforced: 1, deleted: 2, disabled: 3 };
+    [...POL.values()].filter(p => stats.has(p.idx)).sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || a.name.localeCompare(b.name)).forEach(p => {
+      const o = stats.get(p.idx), total = o.S + o.F + o.N + o.RS + o.RF + o.RN, ro = p.state === 'enabledForReportingButNotEnforced';
+      const tr = el('tr', F.policy === p.idx ? 'sel' : '');
+      const n = el('td'); n.append(el('div', '', p.name));
+      const tags = el('div', 'chips');
+      tags.append(chip(p.state === 'enabled' ? 'On' : ro ? 'Report-only' : p.state === 'deleted' ? 'Deleted' : 'Off', p.state === 'enabled' ? 'var(--c-update)' : ro ? 'var(--warning)' : 'var(--neutral)'));
+      if (p.exclTrusted) tags.append(chip('Excludes trusted locations', null, p.locations));
+      n.append(tags); tr.append(n);
+      tr.append(el('td', 'small', p.grant || '—'));
+      tr.append(el('td', 'num', fmtInt.format(ro ? o.RS : o.S)), el('td', 'num', fmtInt.format(ro ? o.RF : o.F)), el('td', 'num', fmtInt.format(ro ? o.RN : o.N)));
+      const mb = el('td'); const bar = el('div', 'minibar');
+      [['S', o.S], ['F', o.F], ['RS', o.RS], ['RF', o.RF], ['N', o.N + o.RN]].forEach(([k, v]) => { if (!v) return; const sp = el('span'); sp.style.width = (100 * v / total) + '%'; sp.style.background = RES[k].color; sp.title = `${RES[k].label}: ${v}`; bar.append(sp); });
+      mb.append(bar); tr.append(mb);
+      const nTot = o.N + o.RN;
+      const why = Object.entries(o.why).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, v]) => `${condText(c)} ${pct(v, nTot)}`).join(' · ');
+      tr.append(el('td', 'why-list', why || '—'));
+      tr.addEventListener('click', () => { $('fPolicy').value = F.policy === p.idx ? '' : String(p.idx); page = 200; render(); });
+      body.append(tr);
+    });
+    // Selected policy's settings
+    const d = $('polDetail'); d.replaceChildren();
+    const p = F.policy ? POL.get(F.policy) : null;
+    if (p) {
+      const box = el('div', 'poldetail');
+      [['Policy', p.name], ['State', p.state], ['Users', p.users], ['Apps', p.apps], ['Locations', p.locations], ['Client apps', p.clientApps], ['Platforms', p.platforms], ['Risk', p.risk], ['Grant', p.grant], ['Session', p.session]]
+        .filter(([, v]) => v).forEach(([k, v]) => box.append(el('div', 'k', k), el('div', '', v)));
+      d.append(box);
+    }
+  }
+
+  // ----------------------------------------------------------- trust bars ---
+  function renderTrust() {
+    const ss = scoped({ trust: true });
+    const items = ['Trusted', 'Named', 'Untrusted'].map(k => Object.assign({ key: k, label: TRUST_LABEL[k], total: 0 }, ...OUT.map(o => ({ [o.key]: 0 }))));
+    ss.forEach(s => { const it = items.find(x => x.key === s.trust) || items[2]; it[s.outcome]++; it.total++; });
+    const host = $('chTrust'); legend($('lgTrust'), OUT);
+    const W = Math.max(260, host.clientWidth), labelW = Math.min(170, W * 0.38), barH = 18, gap = 14, H = items.length * (barH + gap), plotW = W - labelW - 50;
+    const max = Math.max(1, ...items.map(i => i.total));
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': items.map(i => `${i.label} ${i.total}`).join(', ') });
+    svgEl('line', { x1: labelW, x2: labelW, y1: 0, y2: H - gap + 2, stroke: 'var(--axis)' }, svg);
+    const cur = $('fTrust').value;
+    items.forEach((it, i) => {
+      const y = i * (barH + gap);
+      const g = svgEl('g', { class: 'hit', 'aria-label': `${it.label}: ${it.total}` }, svg);
+      if (cur && cur !== it.key && !(cur === 'nottrusted' && it.key !== 'Trusted')) g.setAttribute('opacity', '0.4');
+      svgEl('rect', { x: 0, y: y - gap / 2, width: W, height: barH + gap, fill: 'transparent' }, g);
+      svgEl('text', { x: labelW - 8, y: y + barH / 2 + 4, 'text-anchor': 'end', 'font-size': 12, fill: 'var(--ink-2)' }, g).textContent = it.label;
+      let x = labelW + 1; const vis = OUT.filter(o => it[o.key]);
+      vis.forEach((o, oi) => { let w = plotW * it[o.key] / max; const gp = oi ? 2 : 0; w = Math.max(1, w - gp); x += gp; const last = oi === vis.length - 1, r = last ? Math.min(4, barH / 2, w) : 0;
+        svgEl('path', { d: last ? `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + barH - r}Q${x + w},${y + barH} ${x + w - r},${y + barH}H${x}Z` : `M${x},${y}H${x + w}V${y + barH}H${x}Z`, fill: o.color, class: 'mark' }, g); x += w; });
+      svgEl('text', { x: x + 6, y: y + barH / 2 + 4, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, g).textContent = fmtInt.format(it.total);
+      tipOn(g, e => { const n = [el('div', 'v', `${fmtInt.format(it.total)} sign-ins`), el('div', 'k', it.label)]; OUT.forEach(o => { if (!it[o.key]) return; const r = el('div', 'row'); const l = el('span'); const k = el('span', 'key'); k.style.background = o.color; l.append(k, document.createTextNode(o.label)); r.append(l, el('span', 'n', fmtInt.format(it[o.key]))); n.push(r); }); n.push(el('div', 'hint', 'click to filter')); showTipNodes(e, n); });
+      clickable(g, () => { $('fTrust').value = cur === it.key ? '' : it.key; page = 200; render(); });
+    });
+    host.replaceChildren(svg);
+    const tw = el('div'); dataTable(tw, ['Location', ...OUT.map(o => o.label), 'Total'], items.map(it => [it.label, ...OUT.map(o => fmtInt.format(it[o.key])), fmtInt.format(it.total)])); $('tbTrust').replaceChildren(tw.firstChild);
+  }
+
+  // ----------------------------------------------------------------- gaps ---
+  function renderGaps(ss) {
+    const gaps = ss.filter(s => s.outcome === 'gap');
+    $('gapSub').textContent = gaps.length ? `${fmtInt.format(gaps.length)} successful sign-in(s) in view had no enabled policy applied (${pct(gaps.filter(s => s.trust !== 'Trusted').length, gaps.length)} outside trusted locations, ${pct(gaps.filter(s => !s.mfa).length, gaps.length)} single-factor). Click a row to list them.` : 'Every successful sign-in in view had an enforced policy applied.';
+    const host = $('gaps'); host.replaceChildren();
+    const group = (title, keyFn, kind, labelFn) => {
+      const m = new Map(); gaps.forEach(s => { const k = keyFn(s) || '(none)'; const o = m.get(k) || { k, n: 0, untrusted: 0, single: 0 }; o.n++; if (s.trust !== 'Trusted') o.untrusted++; if (!s.mfa) o.single++; m.set(k, o); });
+      const box = el('div'); box.append(el('h3', '', title)); box.firstChild.style.cssText = 'font-size:13px;margin:0 0 6px;color:var(--ink-2);font-weight:600';
+      const t = el('table'); const hr = el('tr'); [labelFn ? 'Where' : title.replace('By ', ''), 'Sign-ins', 'Untrusted', 'No MFA'].forEach(h => hr.append(el('th', '', h))); const th = el('thead'); th.append(hr); t.append(th);
+      const tb = el('tbody');
+      [...m.values()].sort((a, b) => b.n - a.n).slice(0, 8).forEach(o => {
+        const tr = el('tr'); tr.style.cursor = 'pointer';
+        tr.append(el('td', 'wide', labelFn ? labelFn(o.k) : o.k), el('td', 'num', fmtInt.format(o.n)), el('td', 'num', fmtInt.format(o.untrusted)), el('td', 'num', fmtInt.format(o.single)));
+        tr.addEventListener('click', () => setFocus({ kind, value: o.k, label: `No enforced policy: ${labelFn ? labelFn(o.k) : o.k}` }));
+        tb.append(tr);
+      });
+      if (!m.size) { const tr = el('tr'); const td = el('td', 'muted', 'None'); td.colSpan = 4; tr.append(td); tb.append(tr); }
+      t.append(tb); const sc = el('div', 'table-scroll'); sc.style.maxHeight = '300px'; sc.append(t); box.append(sc); host.append(box);
+    };
+    group('By app', s => s.app, 'gapApp');
+    group('By user', s => s.upn, 'gapUser');
+    group('By location', s => s.trust, 'gapTrust', k => TRUST_LABEL[k] || k);
+  }
+
+  // ------------------------------------------------------------ sign-ins ---
+  function renderSignIns(ss) {
+    const rows = ss.filter(focusMatch); view = rows;
+    const chipHost = $('focusChip'); chipHost.replaceChildren();
+    if (focus) { const c = el('span', 'focus-chip'); c.append(el('span', '', focus.label)); const x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Clear'); x.addEventListener('click', () => setFocus(null)); c.append(x); chipHost.append(c); }
+    $('siSub').textContent = `${fmtInt.format(rows.length)} sign-in(s)${focus ? ' · ' + focus.label : ''}. Expand "Policy evaluation" for each policy's result and the conditions that did or didn't match.`;
+    const cols = [
+      { key: 'time', label: 'Time (UTC)', get: s => s.t ? +s.t : 0, desc: true },
+      { key: 'user', label: 'User', get: s => (s.upn || '').toLowerCase() },
+      { key: 'app', label: 'App', get: s => (s.app || '').toLowerCase() },
+      { key: 'result', label: 'Result', get: s => OUT.findIndex(o => o.key === s.outcome) },
+      { key: 'ca', label: 'Conditional Access', get: s => s.pols.filter(x => x.r === 'F').length * 10 + s.pols.filter(x => x.r === 'S').length },
+      { key: 'loc', label: 'Location', get: s => `${s.trust} ${s.country} ${s.ip}` },
+      { key: 'dev', label: 'Client & device', get: s => `${s.client} ${s.os}` },
+    ];
+    sortHeader($('siHead'), cols, sort, () => renderSignIns(ss));
+    const body = $('siBody'); body.replaceChildren();
+    const sorted = sortBy(rows, cols, sort), frag = document.createDocumentFragment();
+    sorted.slice(0, page).forEach(s => {
+      const tr = el('tr');
+      tr.append(el('td', 'nowrap', s.t ? fmtDT(s.t) : '—'));
+      const u = el('td', 'si-user'); const ub = el('button', 'link', s.upn || s.name); ub.type = 'button'; ub.addEventListener('click', () => setFocus({ kind: 'user', value: s.upn, label: `Sign-ins by ${s.upn}` }));
+      u.append(ub, el('div', 'muted small', [s.name, s.userType === 'guest' ? 'guest' : '', s.inter ? '' : 'non-interactive'].filter(Boolean).join(' · '))); tr.append(u);
+      const a = el('td', 'wide'); a.append(el('div', '', s.app || '—')); if (s.resource && s.resource !== s.app) a.append(el('div', 'muted small', `→ ${s.resource}`)); tr.append(a);
+      const r = el('td'); const o = OUT.find(x => x.key === s.outcome);
+      r.append(pill(s.outcome === 'gap' || s.outcome === 'covered' ? 'Success' : o.label.replace(' by Conditional Access', ' (CA)').replace(' (MFA etc.)', ''), o.color));
+      r.append(el('div', 'muted small', [s.mfa ? 'MFA' : 'single-factor', s.err ? `${s.err}${s.reason ? ': ' + s.reason : ''}` : ''].filter(Boolean).join(' · '))); tr.append(r);
+      const c = el('td', 'si-ca');
+      const shown = s.pols.filter(x => x.r !== 'N' && x.r !== 'RN');
+      if (!s.enforced) c.append(el('div', s.result === 'Success' ? '' : 'muted', s.result === 'Success' ? 'No enforced policy applied' : 'No enforced policy applied'));
+      if (shown.length) { const ch = el('div', 'chips'); shown.forEach(x => ch.append(chip(polName(x.p), RES[x.r].color, `${RES[x.r].label}${x.sat.length ? ' · matched: ' + x.sat.map(condText).join(', ') : ''}`))); c.append(ch); }
+      if (s.grant) c.append(el('div', 'muted small', `Grant: ${s.grant}`));
+      if (s.pols.length) {
+        const d = el('details', 'eval'); d.append(el('summary', '', `Policy evaluation (${s.pols.length})`));
+        const ul = el('ul');
+        [...s.pols].sort((a, b) => ['F', 'S', 'RF', 'RI', 'RS', 'RN', 'N'].indexOf(a.r) - ['F', 'S', 'RF', 'RI', 'RS', 'RN', 'N'].indexOf(b.r)).forEach(x => {
+          const li = el('li'); const top = el('div'); top.append(pill(RES[x.r].label, RES[x.r].color), document.createTextNode(' '), el('span', 'pname', polName(x.p))); li.append(top);
+          const w = el('div');
+          w.append(el('div', 'why', x.r === 'N' || x.r === 'RN' ? whyText(x) : x.sat.length ? 'Matched: ' + x.sat.map(condText).join(', ') : ''));
+          li.append(w); ul.append(li);
+        });
+        d.append(ul); c.append(d);
+      }
+      tr.append(c);
+      const l = el('td', 'si-loc'); l.append(pill(TRUST_LABEL[s.trust] || s.trust, TRUST_COLOR[s.trust] || 'var(--neutral)'));
+      l.append(el('div', 'muted small mono', s.ip || ''), el('div', 'muted small', [s.city, s.country].filter(Boolean).join(', ') + (s.named ? ` · ${s.named}` : ''))); tr.append(l);
+      const dv = el('td', 'wide'); dv.append(el('div', '', s.clientApp || '—'), el('div', 'muted small', [s.os, s.browser, s.compliant ? 'compliant' : s.managed ? 'managed' : 'unmanaged', s.risk && s.risk !== 'none' ? `risk ${s.risk}` : ''].filter(Boolean).join(' · '))); tr.append(dv);
+      frag.append(tr);
+    });
+    body.append(frag);
+    if (!sorted.length) { const tr = el('tr'); const td = el('td', 'muted', 'No sign-ins match.'); td.colSpan = cols.length; tr.append(td); body.append(tr); }
+    const more = $('siMore'); more.replaceChildren();
+    if (sorted.length > page) { more.append(el('span', '', `Showing ${fmtInt.format(page)} of ${fmtInt.format(sorted.length)}`)); const b = el('button', '', 'Show more'); b.type = 'button'; b.addEventListener('click', () => { page += 500; renderSignIns(ss); }); more.append(b); }
+  }
+
+  function renderLocations() {
+    $('locHead').replaceChildren(...['Named location', 'Type', 'Trusted', 'Ranges / countries', 'Sign-ins in view'].map(h => el('th', '', h)));
+    const ss = scoped({}); const body = $('locBody'); body.replaceChildren();
+    LOCS.forEach(l => {
+      const tr = el('tr'); tr.append(el('td', '', l.name), el('td', 'nowrap', l.type)); const t = el('td'); t.append(l.trusted ? pill('Trusted', 'var(--c-update)') : el('span', 'muted', 'No')); tr.append(t);
+      tr.append(el('td', 'wide mono', l.ranges || '—'), el('td', 'num', fmtInt.format(ss.filter(s => (s.named || '').split('; ').includes(l.name)).length))); body.append(tr);
+    });
+    if (!LOCS.length) { const tr = el('tr'); const td = el('td', 'muted', 'No named locations: every sign-in counts as untrusted.'); td.colSpan = 5; tr.append(td); body.append(tr); }
+  }
+
+  function renderBanners() {
+    const b = $('banners'); b.replaceChildren();
+    const add = (text, color) => { const d = el('div', 'banner'); const i = el('span', 'ico', '!'); if (color) { i.style.background = color; i.style.color = '#fff'; } d.append(i, el('div', '', text)); b.append(d); };
+    if (bool(SUM.Truncated)) add(`Only the newest ${fmtInt.format(+SUM.SignInCount || SI.length)} sign-ins were exported (-MaxSignIns ${SUM.MaxSignIns}): they go back to ${SUM.OldestSignInUtc ? fmtDT(date(SUM.OldestSignInUtc)) + ' UTC' : 'part of the period'}, not the whole period.`);
+    if (!LOCS.some(l => l.trusted)) add('There are no trusted named locations, so no sign-in counts as coming from a trusted location.');
+  }
+
+  function render() {
+    if (!SI.length && !POL.size) return;
+    hideTip();
+    const ss = scoped({});
+    renderBanners(); renderTiles(ss); renderTime(ss); renderPolicies(ss); renderTrust(); renderGaps(ss); renderSignIns(ss); renderLocations();
+  }
+
+  function exportRows() {
+    if (!view.length) return;
+    const cols = ['Time', 'UserPrincipalName', 'UserDisplayName', 'UserType', 'App', 'Resource', 'ClientApp', 'Interactive', 'Result', 'ErrorCode', 'FailureReason', 'CABlocked', 'CAStatus', 'AuthRequirement',
+      'IpAddress', 'Country', 'City', 'LocationTrust', 'NamedLocations', 'DeviceOS', 'Browser', 'DeviceCompliant', 'DeviceManaged', 'SignInRisk', 'GrantControls', 'AppliedPolicies', 'BlockedBy', 'ReportOnlyWouldBlock', 'CorrelationId', 'Id'];
+    const esc = (v) => /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+    const lines = [cols.join(',')]; view.forEach(s => lines.push(cols.map(k => esc(String(s.raw[k] ?? ''))).join(',')));
+    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'signins.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // ------------------------------------------------------------- sample ----
+  function sampleCsv() {
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; const pick = (a) => a[Math.floor(rnd() * a.length)];
+    const now = Date.UTC(2026, 10, 27, 6, 0, 0), start = now - 24 * 3600000;
+    const iso = (t) => new Date(t).toISOString().slice(0, 19) + 'Z';
+    const head = ['RecordType', 'Time', 'Id', 'CorrelationId', 'UserPrincipalName', 'UserDisplayName', 'UserId', 'UserType', 'CrossTenant', 'App', 'AppId', 'Resource', 'ClientApp', 'AuthProtocol', 'Interactive', 'Result', 'ErrorCode', 'FailureReason', 'CABlocked', 'CAStatus', 'AuthRequirement',
+      'IpAddress', 'Country', 'City', 'LocationTrust', 'NamedLocations', 'DeviceOS', 'Browser', 'DeviceName', 'DeviceCompliant', 'DeviceManaged', 'DeviceTrustType', 'SignInRisk', 'RiskState', 'GrantControls', 'AppliedPolicies', 'BlockedBy', 'ReportOnlyWouldBlock', 'Policies',
+      'PolicyIndex', 'PolicyId', 'PolicyName', 'PolicyState', 'PolicyUsers', 'PolicyApps', 'PolicyLocations', 'PolicyExcludesTrusted', 'PolicyClientApps', 'PolicyPlatforms', 'PolicyRisk', 'PolicyGrant', 'PolicySession',
+      'LocationName', 'LocationType', 'LocationTrusted', 'LocationRanges', 'PeriodStartUtc', 'PeriodEndUtc', 'OldestSignInUtc', 'SignInCount', 'MaxSignIns', 'Truncated', 'IncludesNonInteractive', 'Filters', 'ReportGeneratedUtc'];
+    const rows = []; const row = (o) => rows.push(Object.assign({ ReportGeneratedUtc: iso(now) }, o));
+    const P = [
+      ['CA001 Require MFA for all users', 'enabled', 'All users; excluding Break glass accounts, Svc-Scanners', 'All resources', 'Any location; excluding All trusted locations', 'True', 'all', 'MFA'],
+      ['CA002 Block legacy authentication', 'enabled', 'All users', 'All resources', 'Any location (not configured)', 'False', 'exchangeActiveSync, other', 'Block'],
+      ['CA003 Block high-risk countries', 'enabled', 'All users; excluding Travel exceptions', 'All resources', 'Blocked countries', 'False', 'all', 'Block'],
+      ['CA004 Admins: phishing-resistant MFA', 'enabled', 'Global Administrator, Security Administrator, Exchange Administrator', 'All resources', 'Any location (not configured)', 'False', 'all', 'Auth strength: Phishing-resistant MFA'],
+      ['CA005 Guests: MFA every 12h', 'enabled', 'Guests / external users', 'All resources', 'Any location (not configured)', 'False', 'all', 'MFA'],
+      ['CA006 Compliant device for Office 365', 'enabledForReportingButNotEnforced', 'All users', 'Office 365', 'Any location; excluding All trusted locations', 'True', 'all', 'Compliant device OR Hybrid joined device'],
+    ];
+    P.forEach((p, i) => row({ RecordType: 'Policy', PolicyIndex: i + 1, PolicyId: `pol-${i + 1}`, PolicyName: p[0], PolicyState: p[1], PolicyUsers: p[2], PolicyApps: p[3], PolicyLocations: p[4], PolicyExcludesTrusted: p[5], PolicyClientApps: p[6], PolicyGrant: p[7], PolicySession: i === 4 ? 'Sign-in frequency 12 hours' : '' }));
+    [['HQ and branch offices', 'IP ranges', 'True', '203.0.113.0/24, 198.18.0.0/16'], ['Azure VPN egress', 'IP ranges', 'True', '20.68.40.0/28'], ['Partner network', 'IP ranges', 'False', '198.51.100.0/24'], ['Blocked countries', 'Countries', 'False', 'KP, RU, IR']]
+      .forEach(l => row({ RecordType: 'Location', LocationName: l[0], LocationType: l[1], LocationTrusted: l[2], LocationRanges: l[3] }));
+    const users = ['alice.morgan', 'bob.patel', 'carol.nguyen', 'dave.wilson', 'erin.brooks', 'frank.osei', 'gina.lopez', 'harry.kim', 'isla.reid', 'jamal.price', 'kate.young', 'leo.martin', 'svc-scanner', 'mia.chen', 'noah.evans'];
+    const admins = new Set(['bob.patel', 'frank.osei']);
+    const apps = ['Office 365 Exchange Online', 'Microsoft Teams', 'Office 365 SharePoint Online', 'Azure Portal', 'Microsoft 365 Copilot', 'Salesforce', 'Workday', 'Microsoft Azure CLI', 'Visual Studio Code'];
+    let n = 0;
+    for (let k = 0; k < 1400; k++) {
+      const t = start + rnd() * 24 * 3600000; const h = new Date(t).getUTCHours(); if ((h < 6 || h > 19) && rnd() < 0.7) continue;
+      const u = pick(users), guest = rnd() < 0.05, app = pick(apps);
+      const where = rnd(); const trust = where < 0.55 ? 'Trusted' : where < 0.62 ? 'Named' : 'Untrusted';
+      let country = 'GB', ip = trust === 'Trusted' ? `203.0.113.${Math.floor(rnd() * 250)}` : trust === 'Named' ? `198.51.100.${Math.floor(rnd() * 250)}` : `${pick([81, 86, 92, 109, 31])}.${Math.floor(rnd() * 250)}.${Math.floor(rnd() * 250)}.${Math.floor(rnd() * 250)}`;
+      if (trust === 'Untrusted' && rnd() < 0.08) { country = pick(['FR', 'US', 'ES', 'DE', 'NL']); }
+      let hostile = trust === 'Untrusted' && rnd() < 0.015; if (hostile) country = pick(['KP', 'RU']);
+      const legacy = rnd() < 0.03, client = legacy ? pick(['Exchange ActiveSync', 'Other clients', 'IMAP4']) : rnd() < 0.55 ? 'Browser' : 'Mobile Apps and Desktop clients';
+      const excluded = u === 'svc-scanner';
+      const pols = []; let res = 'Success', err = 0, ca = 'notApplied', mfa = false, blockedBy = [], applied = [], ro = [];
+      const add = (i, r, sat, not) => pols.push(`${i}|${r}|${sat}|${not}`);
+      // CA001
+      if (excluded) add(1, 'N', 'app+location', 'users'); else if (trust === 'Trusted') add(1, 'N', 'app+users', 'location'); else { add(1, 'S', 'app+users+location', ''); mfa = true; applied.push(P[0][0]); }
+      // CA002
+      if (legacy) { add(2, 'F', 'app+users+clientApp', ''); res = 'Failure'; err = 53003; blockedBy.push(P[1][0]); } else add(2, 'N', 'app+users', 'clientApp');
+      // CA003
+      if (hostile) { add(3, 'F', 'app+users+location', ''); res = 'Failure'; err = 53003; blockedBy.push(P[2][0]); } else add(3, 'N', 'app+users', 'location');
+      // CA004
+      if (admins.has(u)) { add(4, 'S', 'app+users', ''); mfa = true; applied.push(P[3][0]); } else add(4, 'N', 'app', 'users');
+      // CA005
+      if (guest) { add(5, 'S', 'app+users', ''); mfa = true; applied.push(P[4][0]); } else add(5, 'N', 'app', 'users');
+      // CA006 report-only
+      const o365 = /Exchange|Teams|SharePoint|Copilot/.test(app);
+      if (!o365) add(6, 'RN', 'users', 'app'); else if (trust === 'Trusted') add(6, 'RN', 'app+users', 'location'); else if (rnd() < 0.35) add(6, 'RS', 'app+users+location', ''); else { add(6, 'RF', 'app+users+location', ''); ro.push(P[5][0]); }
+      if (res === 'Success' && mfa && rnd() < 0.18) { res = 'Interrupted'; err = 50074; }
+      if (res === 'Success' && rnd() < 0.02) { res = 'Failure'; err = 50126; }
+      const enforced = pols.some(p => /\|(S|F)\|/.test(p));
+      ca = blockedBy.length ? 'failure' : res === 'Interrupted' ? 'failure' : enforced ? 'success' : 'notApplied';
+      n++;
+      row({ RecordType: 'SignIn', Time: iso(t), Id: `si-${k}`, CorrelationId: `corr-${k}`, UserPrincipalName: guest ? `${u}_partner.com#EXT#@contoso.com` : `${u}@contoso.com`, UserDisplayName: u.replace('.', ' ').replace(/\b\w/g, c => c.toUpperCase()),
+        UserType: guest ? 'guest' : 'member', App: app, Resource: app, ClientApp: client, Interactive: 'True', Result: res, ErrorCode: err, FailureReason: err === 53003 ? 'Access has been blocked by Conditional Access policies.' : err === 50074 ? 'Strong Authentication is required.' : err === 50126 ? 'Invalid username or password.' : 'Other.',
+        CABlocked: blockedBy.length ? 'True' : 'False', CAStatus: ca, AuthRequirement: mfa ? 'multiFactorAuthentication' : 'singleFactorAuthentication', IpAddress: ip, Country: country, City: country === 'GB' ? pick(['London', 'Manchester', 'Leeds']) : '',
+        LocationTrust: trust, NamedLocations: trust === 'Trusted' ? 'HQ and branch offices' : trust === 'Named' ? 'Partner network' : hostile ? 'Blocked countries' : '', DeviceOS: pick(['Windows10', 'Windows10', 'MacOs', 'iOS', 'Android']), Browser: client === 'Browser' ? pick(['Edge 131.0.0', 'Chrome 131.0.0', 'Safari 18']) : '',
+        DeviceCompliant: trust === 'Trusted' && rnd() < 0.8 ? 'True' : 'False', DeviceManaged: trust === 'Trusted' ? 'True' : rnd() < 0.3 ? 'True' : 'False', SignInRisk: hostile ? 'high' : rnd() < 0.02 ? 'medium' : 'none',
+        GrantControls: [...new Set([...(mfa ? ['Mfa'] : []), ...(blockedBy.length ? ['Block'] : [])])].join(', '), AppliedPolicies: applied.join('; '), BlockedBy: blockedBy.join('; '), ReportOnlyWouldBlock: ro.join('; '), Policies: pols.join(';') });
+    }
+    row({ RecordType: 'Summary', PeriodStartUtc: iso(start), PeriodEndUtc: iso(now), OldestSignInUtc: iso(start + 600000), SignInCount: n, MaxSignIns: 25000, Truncated: 'False', IncludesNonInteractive: 'False' });
+    const esc = (v) => { v = String(v ?? ''); return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+    return [head.join(','), ...rows.map(r => head.map(h => esc(r[h])).join(','))].join('\r\n');
+  }
+
+  // ------------------------------------------------------------- wiring ----
+  function readFile(file) { if (!file) return; const rd = new FileReader(); rd.onload = () => load(String(rd.result), file.name); rd.readAsText(file); }
+  $('btnLoad').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', e => { readFile(e.target.files[0]); e.target.value = ''; });
+  $('btnSample').addEventListener('click', () => load(sampleCsv(), 'Sample data'));
+  $('btnExport').addEventListener('click', exportRows);
+  const FILTERS = ['fResult', 'fCov', 'fTrust', 'fPolicy', 'fOutcome', 'fWhy', 'fApp', 'fClient', 'fAuth', 'fDevice', 'fUserType', 'fCountry', 'fInter'];
+  FILTERS.forEach(id => $(id).addEventListener('change', () => { page = 200; render(); }));
+  $('btnReset').addEventListener('click', () => { FILTERS.forEach(id => $(id).value = ''); $('fSearch').value = ''; focus = null; page = 200; render(); });
+  let st; $('fSearch').addEventListener('input', () => { clearTimeout(st); st = setTimeout(() => { page = 200; render(); }, 250); });
+  ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || e.target === document.documentElement) $('drop').classList.remove('over'); }));
+  document.addEventListener('drop', e => readFile(e.dataTransfer.files[0]));
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (SI.length) render(); }, 150); });
+  // Hosted mode: the reporting portal opens this page with ?src=/api/... to load a stored report.
+  // Only same-origin /api/ paths are accepted.
+  (() => {
+    const qs = new URLSearchParams(location.search);
+    const src = qs.get('src');
+    if (!src || !/^\/api\/[\w\-\/.]+$/.test(src)) return;
+    const msg = document.querySelector('#drop strong');
+    if (msg) msg.textContent = 'Loading report…';
+    fetch(src, { credentials: 'same-origin', cache: 'no-store' })
+      .then(async r => {
+        if (r.ok) return r.text();
+        let detail = `${r.status} ${r.statusText}`;
+        try { const j = await r.json(); if (j && j.error) detail = j.error; } catch (_) { /* not JSON */ }
+        throw new Error(detail);
+      })
+      .then(text => load(text, qs.get('label') || 'Latest report'))
+      .catch(e => { if (msg) msg.textContent = e.message; });
+  })();
+})();
+</script>
+</body>
+</html>
