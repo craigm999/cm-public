@@ -18,7 +18,8 @@
     -Stage Permissions
         Grants the managed identity:
           * read-only Microsoft Graph application permissions (Directory.Read.All,
-            AuditLog.Read.All, Application.Read.All, Policy.Read.All, RoleManagement.Read.Directory)
+            AuditLog.Read.All, Application.Read.All, Policy.Read.All, RoleManagement.Read.Directory,
+            Synchronization.Read.All)
             - needs Privileged Role Administrator (or Global Administrator)
           * Azure Reader at the chosen scope (tenant root / management group / subscriptions)
             - needs Owner, User Access Administrator or Role Based Access Control Administrator there

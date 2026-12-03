@@ -7,8 +7,8 @@ Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
 .\Get-EntraAppSignInReport.ps1 -TenantId contoso.onmicrosoft.com -OutputPath .\apps.csv
 ```
 
-Needs `Application.Read.All`, `Directory.Read.All` and `AuditLog.Read.All`, a role that can
-read sign-in reports (e.g. Reports Reader / Global Reader) and an Entra ID P1/P2 licence for
+Needs `Application.Read.All`, `Directory.Read.All` and `AuditLog.Read.All` (plus, optionally,
+`Synchronization.Read.All` to see SCIM provisioning jobs), a role that can read sign-in reports (e.g. Reports Reader / Global Reader) and an Entra ID P1/P2 licence for
 the sign-in activity data. See the comment-based help (`Get-Help .\Get-EntraAppSignInReport.ps1 -Full`)
 for all options.
 
@@ -26,6 +26,30 @@ Also reported per app:
   7 days and then the whole period only if it hasn't found enough users. The script prints how
   long this step took. To include it in the scheduled portal report, add
   `"parameters": { "IncludeRecentUsers": true }` to the `app-signins` entry in `reports.json`.
+
+- **API permissions and privilege risk** (skip with `-SkipPermissions`): the application permissions
+  (app role assignments: the app acts as itself, tenant-wide) and delegated permissions (OAuth2 grants:
+  on behalf of a signed-in user, with admin or per-user consent) each app holds, plus what it
+  requests in its manifest. Each permission is rated *Critical* (can take over the tenant or grant
+  itself more access, e.g. `RoleManagement.ReadWrite.Directory`, `Application.ReadWrite.All`,
+  `Sites.FullControl.All`), *High* (everyone's mail / files / chats, or user, group and security
+  settings), *Medium* (directory-wide reads, narrower writes), *Low* or *None* (sign-in only:
+  `openid`, `profile`, `email`, `offline_access`, `User.Read`). Delegated permissions rate one step
+  lower, and one more without admin consent. `PrivilegeRisk` is the highest level the app holds.
+- **Over-privilege assessment** (`OverPrivileged`: *Yes* / *Possibly* / *No*, with
+  `PrivilegeFindings` and `PrivilegeRecommendation`): high-impact permissions on an app unused for
+  90+ days or never used; application permissions on an app that never signs in as itself;
+  admin-consented delegated permissions on an app with no user sign-ins; more than 10 application
+  permissions; a third-party app with high-impact application permissions; client secrets on a
+  high-privilege app; user owners of an app with critical permissions (they could add a credential
+  and use it); requested permissions that were never granted. It is a guide: confirm with the app
+  owner before removing anything.
+- **Purpose**, a broad indicator (`Purposes`, an app can have several): *SAML SSO*, *Password SSO*,
+  *OIDC / OAuth SSO*, *Provisioning (SCIM)*, *App Proxy (on-premises app)*, *Web app*, *Single-page
+  app*, *Mobile / desktop app*, *Background service (app-only)*, *API*, *Managed identity* or
+  *Unclear*, worked out from the single sign-on mode, provisioning jobs, redirect URIs, exposed
+  APIs, permissions and sign-in types. Provisioning jobs need `Synchronization.Read.All`; without
+  it `Provisioning` says *Not checked* (or skip the lookup with `-SkipProvisioning`).
 
 Apps created by **Copilot Studio** (formerly **Power Virtual Agents**) are detected from the tags
 Copilot Studio puts on their service principals (`AgentCreatedBy:CopilotStudio`,
@@ -49,10 +73,23 @@ The dashboard highlights:
 - **Recent users** column – the last people who signed in, with how they signed in (shown when the
   report was run with `-IncludeRecentUsers`)
 
-Tick **Hide Copilot Studio / PVA apps** to filter those agents out of every chart and the table.
+- **API permission risk** – apps by their highest permission risk, and how many look over-privileged
+- **Purpose** – SAML / OIDC / password SSO, SCIM provisioning, web app, background service, etc.
+- **API permissions** column – risk level and over-privilege verdict; expand it for every permission
+  (coloured by risk), the findings and the recommendation
 
-Click any tile, bar or ownership segment to list the matching apps, and use
-**Export these rows** to save that list as CSV.
+**Filters** are multi-select: open any dropdown (Type, Findings, Last sign-in, Permission risk,
+Over-privileged, Purpose, Permission type, Permission, Ownership, Credentials, Publisher) and tick
+as many values as you like. Values within a filter are combined with OR (Findings can switch to
+*All*, for apps with every selected finding); different filters are combined with AND. The
+Permission filter has a search box, e.g. type `Mail` to find every app holding a mail permission.
+Clicking tiles, chart bars and segments toggles the same filters, and each chart keeps showing all
+of its own values (with the unselected ones dimmed) so you can add more. Active filters show as
+chips you can remove one at a time, or **Clear all**. The search box also matches permission names.
+
+Tick **Hide Copilot Studio / PVA apps** to filter those agents out of every chart and the table.
+Use **Export these rows** to save the filtered list as CSV. CSVs from older versions of the script
+still load; the permission views are hidden until the script is re-run.
 
 ---
 

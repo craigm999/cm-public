@@ -231,7 +231,7 @@ The package is written into the app's private storage account by the app's **man
 
 | Where | Permission | Used by |
 |---|---|---|
-| Microsoft Graph (application) | `Directory.Read.All`, `AuditLog.Read.All`, `Application.Read.All`, `Policy.Read.All`, `RoleManagement.Read.Directory` | Entra reports, and account status for the Azure report's RBAC review (all read-only) |
+| Microsoft Graph (application) | `Directory.Read.All`, `AuditLog.Read.All`, `Application.Read.All`, `Policy.Read.All`, `RoleManagement.Read.Directory`, `Synchronization.Read.All` | Entra reports (`Synchronization.Read.All` only lets the app report see SCIM provisioning jobs), and account status for the Azure report's RBAC review (all read-only) |
 | Tenant root management group (or the management group / subscriptions you choose) | Reader | Azure changes and public exposure reports (they cover whatever this scope covers) |
 | Reports storage `reports` container | Storage Blob Data Contributor | writing / reading reports |
 | Host storage | Blob Data Owner, Queue + Table Data Contributor | Functions runtime |

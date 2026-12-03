@@ -7,7 +7,7 @@ Set-StrictMode -Version Latest
 $script:GraphAppId = '00000003-0000-0000-c000-000000000000'
 $script:PortalAppTag = 'identity-azure-reporting-portal'
 $script:SignInScopes = @('openid', 'profile', 'email', 'User.Read')
-$script:GraphReadPermissions = @('Directory.Read.All', 'AuditLog.Read.All', 'Application.Read.All', 'Policy.Read.All', 'RoleManagement.Read.Directory')
+$script:GraphReadPermissions = @('Directory.Read.All', 'AuditLog.Read.All', 'Application.Read.All', 'Policy.Read.All', 'RoleManagement.Read.Directory', 'Synchronization.Read.All')
 $script:ReaderRoleId = 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
 $script:Arm = 'https://management.azure.com'
 $script:Graph = 'https://graph.microsoft.com/v1.0'

@@ -21,6 +21,22 @@
     Sign-in activity is keyed by appId, so an app registration is reported with the
     sign-in activity of its service principal in this tenant.
 
+    For each app it also works out (unless -SkipPermissions):
+      * API permissions: application permissions granted (app role assignments), delegated
+        permissions granted (admin or user consent), and those requested on the app
+        registration but not granted. Each is rated Critical / High / Medium / Low by what
+        it allows (e.g. RoleManagement.ReadWrite.Directory or Mail.ReadWrite as an application
+        permission is high impact; User.Read delegated isn't).
+      * A privilege risk (the highest-rated permission) and an over-privilege assessment:
+        high-impact permissions on an app that's unused, application permissions with no
+        app-only sign-ins, admin-consented delegated permissions nobody signs in with, third-
+        party apps holding high-impact application permissions, secrets on high-privilege
+        apps, user owners of apps with critical permissions. Graph doesn't record which
+        individual permission an app uses, so these are indicators to review.
+      * Purpose (broad indicators): SAML SSO, password SSO, OIDC / OAuth SSO, web app, single-
+        page app, mobile / desktop app, App Proxy, SCIM provisioning, background service
+        (app-only), API, managed identity.
+
     Each owner's account status is also checked (via Graph JSON batching) so that
     apps whose owners are disabled can be identified (DisabledOwnerCount,
     DisabledOwners and AllOwnersDisabled columns).
@@ -33,6 +49,7 @@
           Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
       * Delegated (or application) permissions:
           Application.Read.All, Directory.Read.All, AuditLog.Read.All
+          (+ Synchronization.Read.All to see SCIM provisioning)
       * Entra ID P1 or P2 licence (needed for the sign-in activity report)
       * A role that can read sign-in reports, e.g. Reports Reader, Security Reader
         or Global Reader.
@@ -85,6 +102,13 @@
     Obsolete: recent users are now off unless -IncludeRecentUsers is used. Kept so existing
     commands still run.
 
+.PARAMETER SkipPermissions
+    Don't read API permissions, assess privilege or work out each app's purpose.
+
+.PARAMETER SkipProvisioning
+    Don't check for SCIM provisioning jobs (one call per enterprise app that can have one;
+    needs Synchronization.Read.All - without it provisioning shows as 'Not checked').
+
 .PARAMETER OutputPath
     Optional path to export the results to CSV.
 
@@ -127,6 +151,10 @@ param(
     [ValidateRange(1, 30)][int]$RecentSignInDays = 30,
 
     [switch]$SkipRecentUsers,
+
+    [switch]$SkipPermissions,
+
+    [switch]$SkipProvisioning,
 
     [string]$OutputPath
 )
@@ -445,6 +473,67 @@ function Get-RecentUsersForApps {
     return $out
 }
 
+
+# --- Permission risk -------------------------------------------------------------------
+# Application permissions act as the app itself across the whole tenant, so they're rated
+# on what they allow. Delegated permissions are limited to what the signed-in user can do,
+# so they rate lower (higher with admin consent, which applies them to every user).
+$PermissionRisk = @{
+    Critical = @(
+        # Can grant themselves (or anything) more access, take over identities or devices
+        'RoleManagement.ReadWrite.Directory', 'AppRoleAssignment.ReadWrite.All', 'Application.ReadWrite.All', 'Directory.ReadWrite.All',
+        'DelegatedPermissionGrant.ReadWrite.All', 'Policy.ReadWrite.PermissionGrant', 'RoleAssignmentSchedule.ReadWrite.Directory',
+        'RoleEligibilitySchedule.ReadWrite.Directory', 'RoleManagementPolicy.ReadWrite.Directory', 'PrivilegedAccess.ReadWrite.AzureADGroup',
+        'PrivilegedAssignmentSchedule.ReadWrite.AzureADGroup', 'PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup',
+        'UserAuthenticationMethod.ReadWrite.All', 'Policy.ReadWrite.AuthenticationMethod', 'Domain.ReadWrite.All', 'Organization.ReadWrite.All',
+        'DeviceManagementConfiguration.ReadWrite.All', 'DeviceManagementRBAC.ReadWrite.All', 'DeviceManagementScripts.ReadWrite.All',
+        'Sites.FullControl.All', 'full_access_as_app', 'EWS.AccessAsApp'
+    )
+    High = @(
+        # Read or change everyone's data, or security-relevant settings
+        'Mail.ReadWrite', 'Mail.Send', 'Mail.Read', 'MailboxSettings.ReadWrite', 'Calendars.ReadWrite', 'Contacts.ReadWrite',
+        'Files.ReadWrite.All', 'Files.Read.All', 'Sites.ReadWrite.All', 'Sites.Read.All', 'Sites.Manage.All', 'Notes.ReadWrite.All',
+        'Chat.Read.All', 'Chat.ReadWrite.All', 'ChannelMessage.Read.All', 'OnlineMeetingTranscript.Read.All', 'OnlineMeetingRecording.Read.All',
+        'User.ReadWrite.All', 'User.ManageIdentities.All', 'User-PasswordProfile.ReadWrite.All', 'User.EnableDisableAccount.All', 'User.DeleteRestore.All',
+        'Group.ReadWrite.All', 'GroupMember.ReadWrite.All', 'Policy.ReadWrite.ConditionalAccess', 'Policy.ReadWrite.TrustFramework',
+        'IdentityRiskyUser.ReadWrite.All', 'Device.ReadWrite.All', 'BitlockerKey.Read.All', 'DeviceLocalCredential.Read.All',
+        'DeviceManagementManagedDevices.PrivilegedOperations.All', 'DeviceManagementManagedDevices.ReadWrite.All', 'DeviceManagementApps.ReadWrite.All',
+        'Exchange.ManageAsApp', 'Exchange.ManageAsAppV2', 'SecurityEvents.ReadWrite.All', 'ThreatIndicators.ReadWrite.OwnedBy', 'TeamMember.ReadWrite.All',
+        'Directory.AccessAsUser.All', 'EntitlementManagement.ReadWrite.All', 'Synchronization.ReadWrite.All'
+    )
+    Medium = @(
+        # Read the directory or audit data, or narrower writes
+        'Directory.Read.All', 'User.Read.All', 'Group.Read.All', 'GroupMember.Read.All', 'AuditLog.Read.All', 'Policy.Read.All', 'Application.Read.All',
+        'RoleManagement.Read.Directory', 'RoleManagement.Read.All', 'Application.ReadWrite.OwnedBy', 'Mail.ReadBasic.All', 'Calendars.Read', 'Contacts.Read',
+        'MailboxSettings.Read', 'Device.Read.All', 'DeviceManagementManagedDevices.Read.All', 'SecurityEvents.Read.All', 'IdentityRiskyUser.Read.All',
+        'Reports.Read.All', 'Team.ReadBasic.All', 'Channel.ReadBasic.All', 'TeamSettings.ReadWrite.All', 'Sites.Selected', 'user_impersonation'
+    )
+}
+$PermissionLevel = @{}
+foreach ($lvl in 'Medium', 'High', 'Critical') { foreach ($n in $PermissionRisk[$lvl]) { $PermissionLevel[$n.TrimEnd('?').ToLowerInvariant()] = $lvl } }
+$SignInScopes = @('openid', 'profile', 'email', 'offline_access', 'user.read')
+
+function Get-PermissionRisk {
+    <# Risk of one permission: Critical, High, Medium, Low or None. #>
+    param([string]$Resource, [string]$ResourceAppId, [string]$Permission, [ValidateSet('Application', 'Delegated')][string]$Kind, [switch]$AdminConsent)
+    $p = $Permission.ToLowerInvariant()
+    if ($Kind -eq 'Delegated' -and $p -in $SignInScopes) { return @{ Level = 'None' } }
+    $level = if ($PermissionLevel.ContainsKey($p)) { $PermissionLevel[$p] }
+        elseif ($p -match 'fullcontrol|full_access') { 'Critical' }
+        elseif ($p -match 'readwrite\.all$|write\.all$|\.manage|readwrite\.directory|manageasapp') { 'High' }
+        elseif ($p -match 'readwrite|write|send|create|delete') { 'Medium' }
+        elseif ($p -match '\.all$|read\.all') { 'Medium' }
+        else { 'Low' }
+    if ($Kind -eq 'Delegated') {
+        # Acts as the signed-in user: one step lower, and one more step without admin consent
+        $map = @{ Critical = 'High'; High = 'Medium'; Medium = 'Low'; Low = 'Low' }
+        $level = $map[$level]
+        if ($p -eq 'directory.accessasuser.all') { $level = 'High' }
+        if (-not $AdminConsent -and $level -ne 'Low') { $level = $map[$level] }
+    }
+    return @{ Level = $level }
+}
+
 #region Connect ---------------------------------------------------------------
 
 if (-not (Get-Module -ListAvailable -Name Microsoft.Graph.Authentication)) {
@@ -465,7 +554,9 @@ if (-not $needConnect -and $context.PSObject.Properties['AuthType'] -and "$($con
     }
 }
 if ($needConnect) {
-    $connectParams = @{ Scopes = $requiredScopes; NoWelcome = $true }
+    # Synchronization.Read.All is optional (SCIM provisioning shows as "Not checked" without it)
+    $scopes = @($requiredScopes) + @(if (-not $SkipPermissions -and -not $SkipProvisioning) { 'Synchronization.Read.All' })
+    $connectParams = @{ Scopes = $scopes; NoWelcome = $true }
     if ($TenantId) { $connectParams.TenantId = $TenantId }
     Connect-MgGraph @connectParams
     $context = Get-MgContext
@@ -588,11 +679,13 @@ function New-ResultRow {
     [pscustomobject]$row
 }
 
+$spSelect = 'id,appId,displayName,createdDateTime,servicePrincipalType,accountEnabled,appOwnerOrganizationId,signInAudience,tags,passwordCredentials,keyCredentials,preferredSingleSignOnMode,replyUrls'
+
 #region App registrations -----------------------------------------------------
 
 if ($Type -in 'All', 'AppRegistrations') {
     Write-Host 'Retrieving app registrations...' -ForegroundColor Cyan
-    $select = 'id,appId,displayName,createdDateTime,signInAudience,publisherDomain,tags,passwordCredentials,keyCredentials'
+    $select = 'id,appId,displayName,createdDateTime,signInAudience,publisherDomain,tags,passwordCredentials,keyCredentials,web,spa,publicClient,api,appRoles,requiredResourceAccess,isFallbackPublicClient'
     $uri = "https://graph.microsoft.com/v1.0/applications?`$select=$select&`$expand=owners&`$top=100"
     $count = 0
     foreach ($app in Invoke-GraphPaged -Uri $uri) {
@@ -616,8 +709,7 @@ if ($Type -in 'All', 'AppRegistrations') {
 
 if ($Type -in 'All', 'EnterpriseApps') {
     Write-Host 'Retrieving enterprise applications (service principals)...' -ForegroundColor Cyan
-    $select = 'id,appId,displayName,createdDateTime,servicePrincipalType,accountEnabled,appOwnerOrganizationId,signInAudience,tags,passwordCredentials,keyCredentials'
-    $uri = "https://graph.microsoft.com/v1.0/servicePrincipals?`$select=$select&`$expand=owners&`$top=100"
+    $uri = "https://graph.microsoft.com/v1.0/servicePrincipals?`$select=$spSelect&`$expand=owners&`$top=100"
     $count = 0
     $skipped = 0
     foreach ($sp in Invoke-GraphPaged -Uri $uri) {
@@ -677,6 +769,210 @@ Resolve-OwnerAccountStatus -OwnerObjects @($pending | ForEach-Object { $_.Owners
 foreach ($p in $pending) {
     $cs = Get-CredentialSummary $p.Object
     foreach ($k in $cs.Keys) { $p.Extra[$k] = $cs[$k] }
+}
+
+
+# API permissions, privilege assessment and purpose ---------------------------------
+# Worked out per appId, from both the app registration and the enterprise app (service
+# principal) in this tenant, so both rows of the same app show the same values.
+$permByAppId = @{}
+if (-not $SkipPermissions) {
+    Write-Host 'Reading API permissions...' -ForegroundColor Cyan
+    $spByAppId = @{}; $appByAppId = @{}
+    foreach ($p in $pending) {
+        if (-not $p.AppId) { continue }
+        if ($p.ObjectType -eq 'EnterpriseApp') { $spByAppId[$p.AppId] = $p.Object } else { $appByAppId[$p.AppId] = $p.Object }
+    }
+    # Service principals for app registrations whose enterprise app wasn't collected
+    $missing = @($appByAppId.Keys | Where-Object { -not $spByAppId.ContainsKey($_) })
+    if ($missing.Count) {
+        $req = @(for ($i = 0; $i -lt $missing.Count; $i++) { @{ Id = "sp$i"; Url = "/servicePrincipals(appId='$($missing[$i])')?`$select=$spSelect" } })
+        $resp = Invoke-GraphGetBatch -Requests $req -Version 'v1.0'
+        for ($i = 0; $i -lt $missing.Count; $i++) { $r = $resp["sp$i"]; if ($r -and $r.Status -eq 200) { $spByAppId[$missing[$i]] = $r.Body } }
+    }
+
+    # Delegated permission grants (admin and user consent), for the whole tenant in one go
+    $grantsByClient = @{}
+    try {
+        foreach ($g in Invoke-GraphPaged -Uri 'https://graph.microsoft.com/v1.0/oauth2PermissionGrants?$top=999') {
+            $c = [string](Get-Prop $g 'clientId')
+            if (-not $grantsByClient.ContainsKey($c)) { $grantsByClient[$c] = [System.Collections.Generic.List[object]]::new() }
+            $grantsByClient[$c].Add($g)
+        }
+    } catch { Write-Warning "Couldn't read delegated permission grants: $($_.Exception.Message)" }
+
+    # Application permissions (app role assignments) per service principal
+    $spIds = @($spByAppId.Values | ForEach-Object { [string](Get-Prop $_ 'id') } | Where-Object { $_ } | Sort-Object -Unique)
+    $req = @(for ($i = 0; $i -lt $spIds.Count; $i++) { @{ Id = "ra$i"; Url = "/servicePrincipals/$($spIds[$i])/appRoleAssignments?`$top=999" } })
+    $resp = Invoke-GraphGetBatch -Requests $req -Version 'v1.0'
+    $rolesBySp = @{}
+    $rolesFailed = @{}
+    for ($i = 0; $i -lt $spIds.Count; $i++) {
+        $r = $resp["ra$i"]
+        if ($r -and $r.Status -eq 200) { $rolesBySp[$spIds[$i]] = @(Get-Prop $r.Body 'value' | Where-Object { $_ }) }
+        else { $rolesBySp[$spIds[$i]] = @(); $rolesFailed[$spIds[$i]] = $true }
+    }
+    if ($rolesFailed.Count) { Write-Warning "Couldn't read application permissions for $($rolesFailed.Count) enterprise app(s); they're marked in PrivilegeFindings." }
+
+    # The resource APIs (Microsoft Graph, Exchange, SharePoint, your own APIs...) to name permissions
+    $resById = @{}; $resByAppId = @{}
+    $addRes = { param($b)
+        $info = @{ Name = [string](Get-Prop $b 'displayName'); AppId = [string](Get-Prop $b 'appId'); Roles = @{}; Scopes = @{} }
+        foreach ($x in @(Get-Prop $b 'appRoles' | Where-Object { $_ })) { $info.Roles[[string](Get-Prop $x 'id')] = [string](Get-Prop $x 'value') }
+        foreach ($x in @(Get-Prop $b 'oauth2PermissionScopes' | Where-Object { $_ })) { $info.Scopes[[string](Get-Prop $x 'id')] = [string](Get-Prop $x 'value') }
+        $resById[[string](Get-Prop $b 'id')] = $info; $resByAppId[$info.AppId] = $info
+    }
+    $resIds = @(@($rolesBySp.Values | ForEach-Object { $_ } | ForEach-Object { [string](Get-Prop $_ 'resourceId') }) + @($grantsByClient.Values | ForEach-Object { $_ } | ForEach-Object { [string](Get-Prop $_ 'resourceId') }) | Where-Object { $_ } | Sort-Object -Unique)
+    $req = @(for ($i = 0; $i -lt $resIds.Count; $i++) { @{ Id = "rs$i"; Url = "/servicePrincipals/$($resIds[$i])?`$select=id,appId,displayName,appRoles,oauth2PermissionScopes" } })
+    $resp = Invoke-GraphGetBatch -Requests $req -Version 'v1.0'
+    foreach ($k in $resp.Keys) { if ($resp[$k].Status -eq 200) { & $addRes $resp[$k].Body } }
+    $resAppIds = @($appByAppId.Values | ForEach-Object { @(Get-Prop $_ 'requiredResourceAccess' | Where-Object { $_ }) } | ForEach-Object { [string](Get-Prop $_ 'resourceAppId') } | Where-Object { $_ -and -not $resByAppId.ContainsKey($_) } | Sort-Object -Unique)
+    $req = @(for ($i = 0; $i -lt $resAppIds.Count; $i++) { @{ Id = "rp$i"; Url = "/servicePrincipals(appId='$($resAppIds[$i])')?`$select=id,appId,displayName,appRoles,oauth2PermissionScopes" } })
+    $resp = Invoke-GraphGetBatch -Requests $req -Version 'v1.0'
+    foreach ($k in $resp.Keys) { if ($resp[$k].Status -eq 200) { & $addRes $resp[$k].Body } }
+
+    # SCIM provisioning jobs (needs Synchronization.Read.All) on enterprise apps that can have them
+    $syncBySp = @{}; $provisioningNote = ''
+    if (-not $SkipProvisioning) {
+        $cands = @($spByAppId.Values | Where-Object {
+                (Get-Prop $_ 'servicePrincipalType') -eq 'Application' -and
+                (@(Get-Prop $_ 'tags' | Where-Object { $_ -match '^WindowsAzureActiveDirectory(GalleryApplication|CustomSingleSignOnApplication|IntegratedApp)' }).Count -or (Get-Prop $_ 'preferredSingleSignOnMode'))
+            } | ForEach-Object { [string](Get-Prop $_ 'id') } | Sort-Object -Unique)
+        $req = @(for ($i = 0; $i -lt $cands.Count; $i++) { @{ Id = "sy$i"; Url = "/servicePrincipals/$($cands[$i])/synchronization/jobs" } })
+        $resp = Invoke-GraphGetBatch -Requests $req -Version 'v1.0'
+        $denied = 0
+        for ($i = 0; $i -lt $cands.Count; $i++) {
+            $r = $resp["sy$i"]
+            if ($r -and $r.Status -eq 200) { $syncBySp[$cands[$i]] = @(Get-Prop $r.Body 'value' | Where-Object { $_ }) }
+            elseif ($r -and $r.Status -in 401, 403) { $denied++ }
+        }
+        if ($denied) { $provisioningNote = 'Not checked (needs Synchronization.Read.All)'; Write-Warning "Couldn't read provisioning jobs for $denied app(s): grant Synchronization.Read.All (or connect with that scope) to see SCIM provisioning." }
+    } else { $provisioningNote = 'Not checked (-SkipProvisioning)' }
+
+    $levelRank = @{ None = 0; Low = 1; Medium = 2; High = 3; Critical = 4 }
+    foreach ($appId in @($pending | ForEach-Object { $_.AppId } | Where-Object { $_ } | Sort-Object -Unique)) {
+        $sp = $spByAppId[$appId]; $app = $appByAppId[$appId]
+        $spId = [string](Get-Prop $sp 'id')
+        $sign = Get-SignInSummary -AppId $appId
+
+        # Granted application permissions
+        $appPerms = @(foreach ($ra in @($rolesBySp[$spId] | Where-Object { $_ })) {
+                $res = $resById[[string](Get-Prop $ra 'resourceId')]
+                $resName = if ($res) { $res.Name } else { [string](Get-Prop $ra 'resourceDisplayName') }
+                $val = if ($res -and $res.Roles.ContainsKey([string](Get-Prop $ra 'appRoleId'))) { $res.Roles[[string](Get-Prop $ra 'appRoleId')] } elseif ([string](Get-Prop $ra 'appRoleId') -eq '00000000-0000-0000-0000-000000000000') { 'Default access' } else { [string](Get-Prop $ra 'appRoleId') }
+                $risk = Get-PermissionRisk -Resource $resName -ResourceAppId $(if ($res) { $res.AppId } else { '' }) -Permission $val -Kind 'Application'
+                [pscustomobject]@{ Resource = $resName; Permission = $val; Kind = 'Application'; Level = $risk.Level; Consent = 'admin' }
+            })
+        # Granted delegated permissions
+        $delPerms = @(foreach ($g in @($(if ($spId -and $grantsByClient.ContainsKey($spId)) { $grantsByClient[$spId] }) | Where-Object { $_ })) {
+                $res = $resById[[string](Get-Prop $g 'resourceId')]
+                $resName = if ($res) { $res.Name } else { [string](Get-Prop $g 'resourceId') }
+                $admin = (Get-Prop $g 'consentType') -eq 'AllPrincipals'
+                foreach ($s in @(([string](Get-Prop $g 'scope')) -split '\s+' | Where-Object { $_ })) {
+                    $risk = Get-PermissionRisk -Resource $resName -ResourceAppId $(if ($res) { $res.AppId } else { '' }) -Permission $s -Kind 'Delegated' -AdminConsent:$admin
+                    [pscustomobject]@{ Resource = $resName; Permission = $s; Kind = 'Delegated'; Level = $risk.Level; Consent = $(if ($admin) { 'admin' } else { 'user' }) }
+                }
+            })
+        # Merge user consents of the same permission ("3 users")
+        $delGroups = @($delPerms | Group-Object Resource, Permission, Consent | ForEach-Object { $f = $_.Group[0]; [pscustomobject]@{ Resource = $f.Resource; Permission = $f.Permission; Kind = 'Delegated'; Level = $f.Level; Consent = $f.Consent; Count = $_.Count } })
+        # Requested (configured) on the app registration
+        $configured = @(foreach ($rra in @(Get-Prop $app 'requiredResourceAccess' | Where-Object { $_ })) {
+                $res = $resByAppId[[string](Get-Prop $rra 'resourceAppId')]
+                foreach ($ra in @(Get-Prop $rra 'resourceAccess' | Where-Object { $_ })) {
+                    $id = [string](Get-Prop $ra 'id'); $isRole = (Get-Prop $ra 'type') -eq 'Role'
+                    $name = if ($res) { if ($isRole) { $res.Roles[$id] } else { $res.Scopes[$id] } } else { $null }
+                    [pscustomobject]@{ Resource = $(if ($res) { $res.Name } else { [string](Get-Prop $rra 'resourceAppId') }); Permission = $(if ($name) { $name } else { $id }); Kind = $(if ($isRole) { 'Application' } else { 'Delegated' }) }
+                }
+            })
+        $notGranted = @($configured | Where-Object { $c = $_; $c.Kind -eq 'Application' -and -not @($appPerms | Where-Object { $_.Resource -eq $c.Resource -and $_.Permission -eq $c.Permission }).Count })
+
+        # Purpose (broad indicators)
+        $tags = @(@(Get-Prop $sp 'tags') + @(Get-Prop $app 'tags') | Where-Object { $_ })
+        $sso = [string](Get-Prop $sp 'preferredSingleSignOnMode')
+        $web = @(@(Get-Prop (Get-Prop $app 'web') 'redirectUris') + @(Get-Prop $sp 'replyUrls') | Where-Object { $_ -and $_ -match '^https?://' })
+        $spa = @(Get-Prop (Get-Prop $app 'spa') 'redirectUris' | Where-Object { $_ })
+        $public = @(Get-Prop (Get-Prop $app 'publicClient') 'redirectUris' | Where-Object { $_ })
+        $exposes = @(Get-Prop (Get-Prop $app 'api') 'oauth2PermissionScopes' | Where-Object { $_ }).Count + @(Get-Prop $app 'appRoles' | Where-Object { $_ -and @(Get-Prop $_ 'allowedMemberTypes') -contains 'Application' }).Count
+        $signInScopes = @($delGroups | Where-Object { $_.Permission -in 'openid', 'profile', 'email', 'offline_access', 'User.Read' })
+        $jobs = @($(if ($spId) { $syncBySp[$spId] }) | Where-Object { $_ })
+        $purposes = [System.Collections.Generic.List[string]]::new()
+        if ($sso -eq 'saml') { $purposes.Add('SAML SSO') }
+        if ($sso -eq 'password') { $purposes.Add('Password SSO') }
+        if ($tags -contains 'WindowsAzureActiveDirectoryOnPremApp') { $purposes.Add('App Proxy (on-premises app)') }
+        if ($jobs.Count) { $purposes.Add('Provisioning (SCIM)') }
+        if ($sso -eq 'oidc' -or ($web.Count -and ($signInScopes.Count -or $sign.LastDelegatedClientSignIn))) { $purposes.Add('OIDC / OAuth SSO') }
+        if ($web.Count -and 'OIDC / OAuth SSO' -notin $purposes -and $sso -notin 'saml', 'password') { $purposes.Add('Web app') }
+        if ($spa.Count) { $purposes.Add('Single-page app') }
+        if ($public.Count -or (Get-Prop $app 'isFallbackPublicClient')) { $purposes.Add('Mobile / desktop app') }
+        if ($appPerms.Count -or $sign.LastAppOnlyClientSignIn) { $purposes.Add('Background service (app-only)') }
+        if ($exposes) { $purposes.Add('API') }
+        if ((Get-Prop $sp 'servicePrincipalType') -eq 'ManagedIdentity') { $purposes.Add('Managed identity') }
+        if (-not $purposes.Count) { $purposes.Add('Unclear') }
+
+        # Privilege assessment
+        $granted = @($appPerms) + @($delGroups)
+        $top = ($granted | Sort-Object { $levelRank[$_.Level] } -Descending | Select-Object -First 1)
+        $level = if ($top) { $top.Level } else { 'None' }
+        $hi = @($granted | Where-Object { $levelRank[$_.Level] -ge 3 })
+        $hiApp = @($appPerms | Where-Object { $levelRank[$_.Level] -ge 3 })
+        $findings = [System.Collections.Generic.List[string]]::new(); $recs = [System.Collections.Generic.List[string]]::new()
+        $over = 'No'
+        if ($hi.Count) { $findings.Add("$($hi.Count) high-impact permission(s): $(($hi | Select-Object -First 6 | ForEach-Object { "$($_.Permission) ($($_.Level))" }) -join ', ')$(if ($hi.Count -gt 6) { ' ...' })"); $over = 'Possibly' }
+        $days = if ($sign.LastSignIn) { [int]($now - $sign.LastSignIn).TotalDays } else { $null }
+        if ($hi.Count -and $signInDataAvailable -and ($null -eq $days -or $days -gt 90)) {
+            $findings.Add("$(if ($null -eq $days) { 'Never signed in' } else { "Not used for $days days" }) but still holds high-impact permissions")
+            $recs.Add('Remove the permissions (or the app) if it is no longer needed'); $over = 'Yes'
+        }
+        if ($hiApp.Count -and $signInDataAvailable -and -not $sign.LastAppOnlyClientSignIn) {
+            $findings.Add('Application permissions granted but no app-only sign-ins recorded: they may be unused')
+            $recs.Add('Check whether the app really calls the API as itself, and remove unused application permissions'); $over = 'Yes'
+        }
+        if (@($delGroups | Where-Object { $_.Consent -eq 'admin' -and $levelRank[$_.Level] -ge 2 }).Count -and $signInDataAvailable -and -not $sign.LastDelegatedClientSignIn) {
+            $findings.Add('Admin-consented delegated permissions but no user sign-ins to the app recorded')
+            $recs.Add('Revoke the admin consent if users no longer use the app'); if ($over -eq 'No') { $over = 'Possibly' }
+        }
+        if ($appPerms.Count -gt 10) { $findings.Add("$($appPerms.Count) application permissions: more than most apps need"); if ($over -eq 'No') { $over = 'Possibly' } }
+        $publisher = [string](Get-Prop $sp 'appOwnerOrganizationId')
+        if ($hiApp.Count -and $publisher -and $publisher -ne $context.TenantId -and $publisher -notin $MicrosoftTenantIds) {
+            $findings.Add('Third-party (multi-tenant) app with high-impact application permissions in your tenant')
+            $recs.Add('Confirm with the vendor that each application permission is needed')
+        }
+        $secrets = @(@(Get-Prop $app 'passwordCredentials') + @(Get-Prop $sp 'passwordCredentials') | Where-Object { $_ }).Count
+        if ($hiApp.Count -and $secrets) { $findings.Add('Authenticates with client secrets'); $recs.Add('Use a certificate or a managed identity / federated credential instead of secrets') }
+        $ownerCount = @(@(Get-Prop $app 'owners') + @(Get-Prop $sp 'owners') | Where-Object { $_ -and (Get-Prop $_ '@odata.type') -eq '#microsoft.graph.user' }).Count
+        if (@($appPerms | Where-Object { $_.Level -eq 'Critical' }).Count -and $ownerCount) {
+            $findings.Add("$ownerCount user owner(s) can add credentials to this app and so use its critical permissions")
+            $recs.Add('Remove owners who do not need it, or protect them as privileged accounts')
+        }
+        if ($spId -and $rolesFailed.ContainsKey($spId)) { $findings.Add("Application permissions couldn't be read: the assessment may be incomplete") }
+        if ($notGranted.Count) { $findings.Add("$($notGranted.Count) requested application permission(s) not granted (admin consent pending)") }
+        if ($hi.Count -and -not $recs.Count) { $recs.Add('Confirm each high-impact permission is needed, and prefer narrower ones (e.g. Sites.Selected, Mail.* with an application access policy)') }
+
+        $fmt = { param($list, [switch]$Del) @($list | Sort-Object { -$levelRank[$_.Level] }, Resource, Permission | ForEach-Object {
+                    $extra = if ($Del) { if ($_.Consent -eq 'admin') { ', admin consent' } else { ", $($_.Count) user$(if ($_.Count -ne 1) { 's' })" } } else { '' }
+                    "$($_.Resource)/$($_.Permission) ($($_.Level)$extra)" }) -join '; ' }
+        $permByAppId[$appId] = [ordered]@{
+            Purposes                  = ($purposes -join '; ')
+            SsoMode                   = $sso
+            Provisioning              = $(if ($jobs.Count) { (@($jobs | ForEach-Object { "$(Get-Prop $_ 'templateId') ($(Get-Prop (Get-Prop $_ 'status') 'code'))" }) -join '; ') } elseif ($provisioningNote -and $spId) { $provisioningNote } else { '' })
+            ApplicationPermissions    = (& $fmt $appPerms)
+            DelegatedPermissions      = (& $fmt $delGroups -Del)
+            ConfiguredPermissions     = (@($configured | ForEach-Object { "$($_.Resource)/$($_.Permission) ($($_.Kind))" }) -join '; ')
+            ApplicationPermissionCount = $appPerms.Count
+            DelegatedPermissionCount  = @($delGroups).Count
+            PrivilegeRisk             = $level
+            OverPrivileged            = $over
+            PrivilegeFindings         = ($findings -join '; ')
+            PrivilegeRecommendation   = ((@($recs) | Select-Object -Unique) -join '; ')
+        }
+    }
+    Write-Host "  Permissions assessed for $($permByAppId.Count) app(s): $(@($permByAppId.Values | Where-Object { $_.PrivilegeRisk -in 'Critical', 'High' }).Count) with high-impact permissions."
+}
+foreach ($p in $pending) {
+    $v = if ($p.AppId -and $permByAppId.ContainsKey($p.AppId)) { $permByAppId[$p.AppId] } else { $null }
+    foreach ($k in 'Purposes', 'SsoMode', 'Provisioning', 'ApplicationPermissions', 'DelegatedPermissions', 'ConfiguredPermissions', 'ApplicationPermissionCount', 'DelegatedPermissionCount', 'PrivilegeRisk', 'OverPrivileged', 'PrivilegeFindings', 'PrivilegeRecommendation') {
+        $p.Extra[$k] = if ($v) { $v[$k] } elseif ($SkipPermissions -and $k -eq 'PrivilegeRisk') { 'Not checked' } else { '' }
+    }
 }
 
 # Most recent users per app, from the sign-in logs. Only apps with delegated (user) sign-ins

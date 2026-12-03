@@ -11,6 +11,7 @@
 <style>
   :root {
     color-scheme: light;
+    --serious-text: #a8461e;
     --page: #f9f9f7;
     --surface: #fcfcfb;
     --surface-2: #f3f2ee;
@@ -110,7 +111,8 @@
   .filters input[type=search] { min-width: 220px; flex: 1 1 220px; max-width: 360px; }
 
   /* Tiles */
-  .tiles { display: grid; grid-template-columns: minmax(180px, 1.2fr) repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tiles { display: grid; grid-template-columns: minmax(200px, 1.3fr) repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile.hero { grid-row: span 2; justify-content: center; }
   .tile { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
   .tile:hover { background: var(--surface-2); }
   .tile[aria-pressed="true"] { border-color: var(--series-1); box-shadow: inset 0 0 0 1px var(--series-1); background: var(--accent-wash); }
@@ -118,8 +120,6 @@
   .tile .value { font-size: 30px; font-weight: 600; line-height: 1.15; }
   .tile .meta { color: var(--muted); font-size: 12px; }
   .tile.hero .value { font-size: 48px; }
-  .tile.hero { cursor: default; }
-  .tile.hero:hover { background: var(--surface); }
   .flagdot { width: 8px; height: 8px; border-radius: 50%; background: var(--critical); flex: none; }
 
   .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
@@ -193,13 +193,64 @@
 
   @media (max-width: 1000px) {
     .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .tile.hero { grid-column: 1 / -1; }
+    .tile.hero { grid-column: 1 / -1; grid-row: auto; }
     .grid { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 480px) {
     .tile .value { font-size: 26px; }
     .tile.hero .value { font-size: 40px; }
   }
+
+  /* Multi-select filters */
+  .facets { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  details.facet { position: relative; }
+  details.facet > summary { list-style: none; cursor: pointer; font-size: 13px; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 6px 10px; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; user-select: none; }
+  details.facet > summary::-webkit-details-marker { display: none; }
+  details.facet > summary::after { content: "▾"; color: var(--muted); font-size: 11px; }
+  details.facet > summary:hover { background: var(--surface-2); }
+  details.facet > summary:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+  details.facet.on > summary { border-color: var(--series-1); background: var(--accent-wash); }
+  .badge { background: var(--series-1); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 6px; font-weight: 600; line-height: 17px; }
+  .facet-pop { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max-content; min-width: 250px; max-width: min(380px, calc(100vw - 32px)); max-height: 380px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 8px; }
+  .facet-pop label.opt { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 6px; font-size: 13px; color: var(--ink); cursor: pointer; }
+  .facet-pop label.opt:hover { background: var(--surface-2); }
+  .facet-pop label.opt.zero { color: var(--muted); }
+  .facet-pop label.opt .txt { min-width: 0; overflow-wrap: anywhere; }
+  .facet-pop label.opt .txt small { color: var(--muted); display: block; font-size: 11px; }
+  .facet-pop .n { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+  .facet-pop .sw { width: 10px; height: 10px; border-radius: 2px; }
+  .facet-pop .tools { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: space-between; align-items: center; padding: 2px 6px 8px; font-size: 12px; color: var(--ink-2); border-bottom: 1px solid var(--grid); margin-bottom: 4px; }
+  .facet-pop .tools button { padding: 2px 8px; font-size: 12px; }
+  .facet-pop .mode { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .facet-pop .mode button { border: 0; border-radius: 0; }
+  .facet-pop .mode button[aria-pressed="true"] { background: var(--series-1); color: #fff; }
+  .facet-pop input[type=search] { width: 100%; margin: 0 0 6px; }
+  .facet-pop .hint { font-size: 12px; color: var(--muted); padding: 4px 6px; }
+  .active-bar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-bottom: 16px; font-size: 13px; color: var(--ink-2); min-height: 28px; }
+  .active-bar .focus-chip { font-size: 12px; }
+  .linkbtn { border: 0; background: transparent; color: var(--series-1); padding: 2px 4px; font-size: 13px; }
+  .linkbtn:hover { background: transparent; text-decoration: underline; }
+  h3.mini { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 14px 0 4px; }
+  h3.mini:first-of-type { margin-top: 4px; }
+
+  /* Privilege + purpose cells */
+  .lvl { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+  .lvl::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+  td.priv { min-width: 230px; max-width: 360px; }
+  td.priv .over { font-size: 12px; }
+  td.priv .over.yes { color: var(--critical-text); font-weight: 600; }
+  td.priv .over.maybe { color: var(--serious-text, #a8461e); font-weight: 600; }
+  td.priv details { margin-top: 4px; font-size: 12px; }
+  td.priv summary { cursor: pointer; color: var(--ink-2); }
+  td.priv h4 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 0 2px; font-weight: 600; }
+  ul.perms { list-style: none; margin: 0; padding: 0; }
+  ul.perms li { display: flex; gap: 6px; align-items: baseline; padding: 1px 0; }
+  ul.perms li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; transform: translateY(-1px); }
+  ul.perms .res, ul.perms .note { color: var(--muted); }
+  ul.plain { margin: 0; padding-left: 16px; }
+  td.purpose { min-width: 160px; max-width: 260px; }
+  .chip.p::before { display: none; }
+  .chip.p { background: var(--accent-wash); border-color: transparent; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -226,14 +277,7 @@
   <main id="dash" class="hidden">
     <div id="banners"></div>
 
-    <div class="filters" role="group" aria-label="Filters">
-      <label>Type
-        <select id="fType">
-          <option value="all">All</option>
-          <option value="AppRegistration">App registrations</option>
-          <option value="EnterpriseApp">Enterprise apps</option>
-        </select>
-      </label>
+    <div class="filters" role="group" aria-label="Scope">
       <label>Unused threshold
         <select id="fStale">
           <option value="365">1 year</option>
@@ -243,31 +287,53 @@
       </label>
       <label><input type="checkbox" id="fDisabledSp"> Hide disabled enterprise apps</label>
       <label title="Apps created by Microsoft Copilot Studio (formerly Power Virtual Agents), identified by their Entra tags or display name"><input type="checkbox" id="fCopilot"> <span id="fCopilotLabel">Hide Copilot Studio / PVA apps</span></label>
-      <input type="search" id="fSearch" placeholder="Search name, app ID or owner" aria-label="Search">
+      <input type="search" id="fSearch" placeholder="Search name, app ID, owner or permission" aria-label="Search">
     </div>
+
+    <div class="facets" id="facets" role="group" aria-label="Filters (pick several values; apps must match every filter)"></div>
+    <div class="active-bar" id="activeBar" aria-live="polite"></div>
 
     <section class="tiles" id="tiles" aria-label="Summary"></section>
 
     <div class="grid">
       <section class="card">
         <h2>Last sign-in</h2>
-        <p class="card-sub">How long since each app was last used, by any sign-in method. Click a column to list those apps.</p>
+        <p class="card-sub">How long since each app was last used, by any sign-in method. Click columns to filter (several can be picked).</p>
         <ul class="legend" id="lgRecency"></ul>
         <div class="chart" id="chRecency"></div>
         <details class="data"><summary>Show data</summary><div id="tbRecency"></div></details>
       </section>
       <section class="card">
         <h2>Findings by app type</h2>
-        <p class="card-sub">Number of apps with each finding. An app can have more than one finding. Click a bar to list those apps.</p>
+        <p class="card-sub">Number of apps with each finding. An app can have more than one finding. Click bars to filter.</p>
         <ul class="legend" id="lgFindings"></ul>
         <div class="chart" id="chFindings"></div>
         <details class="data"><summary>Show data</summary><div id="tbFindings"></div></details>
       </section>
     </div>
 
+    <div class="grid" id="permGrid">
+      <section class="card">
+        <h2>API permission risk</h2>
+        <p class="card-sub">The highest-impact API permission each app holds (application permissions rate higher than delegated ones), and whether it looks over-privileged for how it is used. Click parts to filter.</p>
+        <h3 class="mini">Highest permission risk</h3>
+        <div class="seg" id="segRisk" role="group" aria-label="Permission risk breakdown"></div>
+        <div class="owner-rows" id="rowsRisk"></div>
+        <h3 class="mini">Over-privileged</h3>
+        <div class="seg" id="segOver" role="group" aria-label="Over-privilege breakdown"></div>
+        <div class="owner-rows" id="rowsOver"></div>
+      </section>
+      <section class="card">
+        <h2>Purpose</h2>
+        <p class="card-sub">What each app appears to be for, from its single sign-on mode, provisioning, redirect URIs, permissions and sign-ins. A broad indicator; an app can have several. Click bars to filter.</p>
+        <div class="chart" id="chPurpose"></div>
+        <details class="data"><summary>Show data</summary><div id="tbPurpose"></div></details>
+      </section>
+    </div>
+
     <section class="card" style="margin-bottom:12px">
       <h2>Ownership health</h2>
-      <p class="card-sub">Whether each app has at least one owner with an enabled account. Click a part to list those apps.</p>
+      <p class="card-sub">Whether each app has at least one owner with an enabled account. Click parts to filter.</p>
       <ul class="legend" id="lgOwners"></ul>
       <div class="seg" id="segOwners" role="group" aria-label="Ownership breakdown"></div>
       <div class="owner-rows" id="rowsOwners"></div>
@@ -275,7 +341,7 @@
 
     <section class="card" style="margin-bottom:12px" id="credCard">
       <h2>Credential expiry</h2>
-      <p class="card-sub">When each app's next client secret or certificate expires (app registrations and enterprise apps, e.g. SAML signing certificates). Click a part to list those apps.</p>
+      <p class="card-sub">When each app's next client secret or certificate expires (app registrations and enterprise apps, e.g. SAML signing certificates). Click parts to filter.</p>
       <ul class="legend" id="lgCreds"></ul>
       <div class="seg" id="segCreds" role="group" aria-label="Credential expiry breakdown"></div>
       <div class="owner-rows" id="rowsCreds"></div>
@@ -288,7 +354,6 @@
           <p class="card-sub" id="tblSub" style="margin:0"></p>
         </div>
         <div class="actions">
-          <span id="focusChip"></span>
           <button type="button" id="btnExport">Export these rows</button>
         </div>
       </div>
@@ -304,6 +369,7 @@
     <footer>
       <p>“Never signed in” means the sign-in activity report has no record for the app. That report only covers a limited history, and apps created recently may not have been used yet; check the Created column.</p>
       <p>App registrations take the sign-in activity of their enterprise app (service principal) in this tenant. App registrations with no enterprise app here show as never signed in.</p>
+      <p>API permissions: application permissions are granted to the app itself and work without a user, across the whole tenant; delegated permissions act on behalf of a signed-in user and are limited to what that user can do. Risk levels are a guide based on what each permission allows. “Over-privileged” flags permissions that look unused or broader than how the app is used (for example application permissions on an app that never signs in as itself); confirm with the app owner before removing anything.</p>
       <p>Recent users (when the report is run with <code>-IncludeRecentUsers</code>) come from the sign-in logs (last 30 days at most): the most recent distinct users who signed in successfully, interactively or not, to the app or to it as an API. Apps with no user sign-ins in that period have none listed.</p>
     </footer>
   </main>
@@ -325,8 +391,12 @@
     { key: 'disabled', label: 'Disabled owner(s)' },
     { key: 'stale',    label: 'Unused' },  // label completed with threshold
     { key: 'credExpired',  label: 'Expired credential(s)' },
-    { key: 'credExpiring', label: 'Credential expiring soon' }
+    { key: 'credExpiring', label: 'Credential expiring soon' },
+    { key: 'privHigh', label: 'Critical / high permissions', perms: true },
+    { key: 'overPriv', label: 'Over-privileged', perms: true }
   ];
+  const findingDefs = () => FINDINGS.filter(f => !f.perms || META.hasPerms)
+    .map(f => f.key === 'stale' ? { ...f, label: staleLabel() } : f);
   const CREDS = [
     { key: 'expired', label: 'All credentials expired', color: 'var(--critical)', ink: '#ffffff' },
     { key: 'soon',    label: 'Expiring soon',           color: 'var(--serious)',  ink: '#ffffff' },
@@ -345,9 +415,43 @@
     { key: 'none',    label: 'No owners',             color: 'var(--critical)', ink: '#ffffff' }
   ];
 
+  // API permission risk levels (highest first) and over-privilege verdicts, as written by the script
+  const LEVELS = [
+    { key: 'Critical', label: 'Critical', color: 'var(--critical)', ink: '#ffffff' },
+    { key: 'High',     label: 'High',     color: 'var(--serious)',  ink: '#ffffff' },
+    { key: 'Medium',   label: 'Medium',   color: 'var(--warning)',  ink: '#0b0b0b' },
+    { key: 'Low',      label: 'Low',      color: 'var(--series-1)', ink: '#ffffff' },
+    { key: 'None',     label: 'None (sign-in only or no API access)', color: 'var(--neutral-mark)', ink: '#0b0b0b' }
+  ];
+  const LEVEL_COLOR = Object.fromEntries(LEVELS.map(l => [l.key, l.color]));
+  const LEVEL_RANK = { Critical: 4, High: 3, Medium: 2, Low: 1, None: 0 };
+  const OVER = [
+    { key: 'Yes',      label: 'Over-privileged',      color: 'var(--critical)', ink: '#ffffff' },
+    { key: 'Possibly', label: 'Possibly',             color: 'var(--warning)',  ink: '#0b0b0b' },
+    { key: 'No',       label: 'No signs',             color: 'var(--good)',     ink: '#ffffff' }
+  ];
+  const PERMKINDS = [
+    { key: 'app',      label: 'Application permissions', hint: 'act as the app, tenant-wide' },
+    { key: 'delAdmin', label: 'Delegated, admin consent', hint: 'granted for every user' },
+    { key: 'delUser',  label: 'Delegated, user consent' },
+    { key: 'signin',   label: 'Sign-in only', hint: 'openid, profile, email, User.Read' },
+    { key: 'pending',  label: 'Requested but not granted' },
+    { key: 'none',     label: 'No API permissions' }
+  ];
+  const PUBLISHERS = [
+    { key: 'home',    label: 'Your organisation' },
+    { key: 'third',   label: 'Third-party (other tenant)' },
+    { key: 'ms',      label: 'Microsoft' },
+    { key: 'unknown', label: 'Unknown' }
+  ];
+  const MS_TENANTS = new Set(['f8cdef31-a31e-4b4a-93e4-5f571e91255a', '72f988bf-86f1-41af-91ab-2d7cd011db47']);
+
   let ALL = [];          // parsed rows
   let META = {};         // report info
-  let focus = null;      // drill-down: {kind, value, label}
+  let SEL = {};          // multi-select filters: facet key -> Set of values (OR within a facet, AND across facets)
+  let findMode = 'any';  // findings facet: match any or all selected findings
+  let openFacet = null;  // facet whose dropdown is open
+  let permQuery = '';    // search text in the Permission dropdown
   let sort = { key: 'risk', dir: -1 };
   let pageSize = 200;
 
@@ -402,6 +506,25 @@
     return tags.some(t => COPILOT_TAGS.some(re => re.test(t))) || COPILOT_NAMES.test(r.DisplayName || '');
   }
   const num = (s) => (s === '' || s == null || isNaN(+s)) ? null : +s;
+  // "Resource/Permission (Level[, note])" entries, '; '-separated
+  function parsePerms(s) {
+    return (s || '').split(/;\s*/).map(x => x.trim()).filter(Boolean).map(x => {
+      const m = x.match(/^(.*)\/([^\/]+?) \((Critical|High|Medium|Low|None)(?:, ([^)]*))?\)$/);
+      const o = m ? { res: m[1], perm: m[2], level: m[3], note: m[4] || '' } : { res: '', perm: x, level: 'Low', note: '' };
+      o.id = o.res ? `${o.res}/${o.perm}` : o.perm;
+      return o;
+    });
+  }
+  function permKinds(r) {
+    const k = [];
+    if (r.appPerms.length) k.push('app');
+    if (r.delPerms.some(p => /admin consent/.test(p.note) && p.level !== 'None')) k.push('delAdmin');
+    if (r.delPerms.some(p => /\buser/.test(p.note) && p.level !== 'None')) k.push('delUser');
+    if (!r.appPerms.length && r.delPerms.length && r.delPerms.every(p => p.level === 'None')) k.push('signin');
+    if (r.privFindings.some(f => /not granted/.test(f))) k.push('pending');
+    if (!r.appPerms.length && !r.delPerms.length) k.push('none');
+    return k;
+  }
 
   function load(text, sourceName) {
     const raw = parseCsv(text);
@@ -420,7 +543,16 @@
       // Recent users are optional in the script (-IncludeRecentUsers): hide the column when they weren't checked
       hasRecent: cols.includes('RecentUsers') && raw.some(r => r.RecentUsersStatus && !/^Not checked/.test(r.RecentUsersStatus)),
       signInAvailable: raw.some(r => bool(r.SignInDataAvailable)) || !cols.includes('SignInDataAvailable'),
+      // API permissions, privilege risk and purpose: newer script versions, skipped with -SkipPermissions
+      permCols: cols.includes('PrivilegeRisk'),
+      hasPerms: cols.includes('PrivilegeRisk') && raw.some(r => r.PrivilegeRisk && !/^Not checked/.test(r.PrivilegeRisk)),
+      provNotChecked: raw.some(r => /^Not checked \(needs/.test(r.Provisioning || '')),
+      hasPublisher: cols.includes('PublisherTenantId'),
     };
+    // Your tenant = the publisher of most app registrations
+    const tc = {}; raw.forEach(r => { if (r.ObjectType === 'AppRegistration' && r.PublisherTenantId) tc[r.PublisherTenantId] = (tc[r.PublisherTenantId] || 0) + 1; });
+    META.homeTenant = Object.keys(tc).sort((x, y) => tc[y] - tc[x])[0] || '';
+    const split = (v) => (v || '').split(/;\s*/).map(x => x.trim()).filter(Boolean);
     ALL = raw.map((r, i) => {
       const last = parseDate(r.LastSignIn);
       let days = last ? Math.floor((refTime - last.getTime()) / DAY) : null;
@@ -459,10 +591,25 @@
           return { who, when: parseDate(when), type: type || '', auth: auth || '' };
         }),
         recentStatus: r.RecentUsersStatus || '',
+        purposes: split(r.Purposes),
+        sso: r.SsoMode || '',
+        prov: r.Provisioning || '',
+        appPerms: parsePerms(r.ApplicationPermissions),
+        delPerms: parsePerms(r.DelegatedPermissions),
+        risk: r.PrivilegeRisk in LEVEL_RANK ? r.PrivilegeRisk : null,
+        over: ['Yes', 'Possibly', 'No'].includes(r.OverPrivileged) ? r.OverPrivileged : null,
+        privFindings: split(r.PrivilegeFindings),
+        privRec: split(r.PrivilegeRecommendation),
+        publisher: !r.PublisherTenantId ? 'unknown' : MS_TENANTS.has(r.PublisherTenantId) ? 'ms'
+          : r.PublisherTenantId === META.homeTenant ? 'home' : 'third',
         raw: r,
       };
     });
-    focus = null;
+    ALL.forEach(r => {
+      r.permNames = [...new Set([...r.appPerms, ...r.delPerms].map(x => x.id))];
+      r.permKinds = permKinds(r);
+    });
+    SEL = {}; findMode = 'any'; openFacet = null; permQuery = '';
     $('drop').classList.add('hidden');
     $('dash').classList.remove('hidden');
     const when = reportDate ? `report generated ${fmtDate(reportDate)}` : 'report date unknown';
@@ -487,6 +634,8 @@
     if (r.days != null && r.days > staleDays()) f.push('stale');
     if (r.expiredCount > 0) f.push('credExpired');
     if (r.credStatus === 'Expiring soon') f.push('credExpiring');
+    if (r.risk === 'Critical' || r.risk === 'High') f.push('privHigh');
+    if (r.over === 'Yes' || r.over === 'Possibly') f.push('overPriv');
     return f;
   }
   function credBucket(r) {
@@ -517,38 +666,81 @@
     { key: 'never', label: 'Never',      min: Infinity },
   ];
 
+  // Scope: the threshold, hide toggles and search. Charts, tiles and dropdown counts work on this.
   function scoped() {
-    const t = $('fType').value;
     const hideDis = $('fDisabledSp').checked;
     const hideCop = $('fCopilot').checked;
     const q = $('fSearch').value.trim().toLowerCase();
     return ALL.filter(r => {
-      if (t !== 'all' && r.type !== t) return false;
       if (hideDis && r.type === 'EnterpriseApp' && r.enabled === false) return false;
       if (hideCop && r.copilot) return false;
       if (q && !(r.name.toLowerCase().includes(q) || r.appId.toLowerCase().includes(q) ||
-                 r.owners.some(o => o.toLowerCase().includes(q)))) return false;
+                 r.owners.some(o => o.toLowerCase().includes(q)) || r.permNames.some(n => n.toLowerCase().includes(q)))) return false;
       return true;
     });
   }
-  function applyFocus(rows) {
-    if (!focus) return rows;
-    return rows.filter(r => {
-      switch (focus.kind) {
-        case 'finding': return flags(r).includes(focus.value) && (!focus.type || r.type === focus.type);
-        case 'any':     return flags(r).length > 0;
-        case 'bucket':  return bucketOf(r) === focus.value;
-        case 'owner':   return r.ownership === focus.value;
-        case 'cred':    return credBucket(r) === focus.value;
-      }
-      return true;
-    });
+
+  // Multi-select filters. Each facet: options for the dropdown and a test for one value.
+  // Values picked within a facet are OR'd (the Findings facet can switch to AND); facets are AND'd.
+  const countBy = (rows, fn) => { const m = new Map(); rows.forEach(r => fn(r).forEach(v => m.set(v, (m.get(v) || 0) + 1))); return m; };
+  const FACETS = [
+    { key: 'type', label: 'Type', when: () => true,
+      options: () => TYPES, test: (r, v) => r.type === v },
+    { key: 'finding', label: 'Findings', when: () => true,
+      options: () => findingDefs(), test: (r, v) => flags(r).includes(v) },
+    { key: 'recency', label: 'Last sign-in', when: () => true,
+      options: () => BUCKETS, test: (r, v) => bucketOf(r) === v },
+    { key: 'risk', label: 'Permission risk', when: () => META.hasPerms,
+      options: () => LEVELS, test: (r, v) => r.risk === v },
+    { key: 'over', label: 'Over-privileged', when: () => META.hasPerms,
+      options: () => OVER, test: (r, v) => r.over === v },
+    { key: 'purpose', label: 'Purpose', when: () => META.hasPerms,
+      options: (base) => [...countBy(base, r => r.purposes).entries()].sort((a, b) => b[1] - a[1]).map(([k]) => ({ key: k, label: k })),
+      test: (r, v) => r.purposes.includes(v) },
+    { key: 'permkind', label: 'Permission type', when: () => META.hasPerms,
+      options: () => PERMKINDS, test: (r, v) => r.permKinds.includes(v) },
+    { key: 'perm', label: 'Permission', when: () => META.hasPerms, search: true,
+      options: (base) => {
+        const lv = new Map(); base.forEach(r => [...r.appPerms, ...r.delPerms].forEach(p => { if ((LEVEL_RANK[p.level] ?? 0) >= (LEVEL_RANK[lv.get(p.id)] ?? -1)) lv.set(p.id, p.level); }));
+        return [...countBy(base, r => r.permNames).entries()].sort((a, b) => (LEVEL_RANK[lv.get(b[0])] - LEVEL_RANK[lv.get(a[0])]) || b[1] - a[1] || a[0].localeCompare(b[0]))
+          .map(([k]) => { const i = k.lastIndexOf('/'); return { key: k, label: i > 0 ? k.slice(i + 1) : k, sub: i > 0 ? k.slice(0, i) : '', color: LEVEL_COLOR[lv.get(k)] }; });
+      },
+      test: (r, v) => r.permNames.includes(v) },
+    { key: 'owner', label: 'Ownership', when: () => true,
+      options: () => META.hasOwnerStatus ? OWNERSHIP : OWNERSHIP.filter(o => o.key === 'ok' || o.key === 'none'),
+      test: (r, v) => r.ownership === v },
+    { key: 'cred', label: 'Credentials', when: () => META.hasCreds,
+      options: () => CREDS, test: (r, v) => credBucket(r) === v },
+    { key: 'publisher', label: 'Publisher', when: () => META.hasPublisher,
+      options: () => PUBLISHERS, test: (r, v) => r.publisher === v },
+  ];
+  const FACET = Object.fromEntries(FACETS.map(f => [f.key, f]));
+  const selOf = (k) => SEL[k] || (SEL[k] = new Set());
+  const isSel = (k, v) => !!(SEL[k] && SEL[k].has(v));
+  const anySel = (k) => !!(SEL[k] && SEL[k].size && FACET[k].when());
+  function matchFacet(f, r) {
+    const s = SEL[f.key];
+    if (!s || !s.size) return true;
+    const vals = [...s];
+    return f.key === 'finding' && findMode === 'all' ? vals.every(v => f.test(r, v)) : vals.some(v => f.test(r, v));
   }
-  function setFocus(f) {
-    const same = focus && f && focus.kind === f.kind && focus.value === f.value && focus.type === f.type;
-    focus = same ? null : f;
+  // Rows matching every active filter, optionally ignoring one facet (so a chart can show
+  // all of its own values while respecting the other filters).
+  function filtered(rows, except) {
+    const fs = FACETS.filter(f => f.key !== except && f.when() && SEL[f.key] && SEL[f.key].size);
+    return fs.length ? rows.filter(r => fs.every(f => matchFacet(f, r))) : rows;
+  }
+  function toggle(k, v) {
+    const s = selOf(k);
+    if (s.has(v)) s.delete(v); else s.add(v);
     render();
-    if (focus) $('tblTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function clearFacet(k) { delete SEL[k]; if (k === 'finding') findMode = 'any'; render(); }
+  function clearAll() { SEL = {}; findMode = 'any'; render(); }
+  const activeCount = () => FACETS.filter(f => anySel(f.key)).reduce((n, f) => n + SEL[f.key].size, 0);
+  function optionLabel(k, v) {
+    const o = FACET[k].options(ALL).find(o => o.key === v);
+    return o ? o.label : v;
   }
 
   // ------------------------------------------------------------ tooltip ----
@@ -650,8 +842,8 @@
       const c = counts[b.key], x = padL + band * i + (band - bw) / 2;
       const h = c ? Math.max(2, plotH * c / max) : 0, y = padT + plotH - h;
       const color = flagged(b) ? 'var(--serious)' : 'var(--series-1)';
-      const g = svgEl('g', { class: 'hit' + (focus && focus.kind === 'bucket' && focus.value !== b.key ? ' dim' : ''),
-        'aria-label': `${b.label}: ${c} apps` }, svg);
+      const g = svgEl('g', { class: 'hit' + (anySel('recency') && !isSel('recency', b.key) ? ' dim' : ''),
+        'aria-label': `${b.label}: ${c} apps`, 'aria-pressed': String(isSel('recency', b.key)) }, svg);
       svgEl('rect', { x: padL + band * i, y: padT, width: band, height: plotH, fill: 'transparent' }, g);
       if (h) svgEl('path', { d: vBar(x, y, bw, h), fill: color, class: 'mark' }, g);
       const vt = svgEl('text', { x: x + bw / 2, y: y - 6, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, g);
@@ -661,10 +853,10 @@
       if (band < 74) lt.setAttribute('font-size', 10);
       if (rotate) { lt.setAttribute('transform', `rotate(-35 ${padL + band * i + band / 2} ${H - padB + 18})`); lt.setAttribute('text-anchor', 'end'); }
       const pct = rows.length ? Math.round(c / rows.length * 100) : 0;
-      const tipFn = (e) => showTip(e, `${fmtInt.format(c)} apps`, `Last sign-in ${b.key === 'never' ? 'never' : b.label}`, color, `${pct}% of apps in view · click to list`);
+      const tipFn = (e) => showTip(e, `${fmtInt.format(c)} apps`, `Last sign-in ${b.key === 'never' ? 'never' : b.label}`, color, `${pct}% of apps in view · click to ${isSel('recency', b.key) ? 'remove filter' : 'filter'}`);
       g.addEventListener('pointermove', tipFn); g.addEventListener('focus', tipFn);
       g.addEventListener('pointerleave', hideTip); g.addEventListener('blur', hideTip);
-      hitKeys(g, () => setFocus({ kind: 'bucket', value: b.key, label: `Last sign-in: ${b.label}` }));
+      hitKeys(g, () => toggle('recency', b.key));
     });
     el.replaceChildren(svg);
     dataTable($('tbRecency'), ['Last sign-in', 'Apps'], BUCKETS.map(b => [b.label, fmtInt.format(counts[b.key])]));
@@ -673,9 +865,9 @@
   // ------------------------------------------------------ findings chart ---
   function renderFindings(rows) {
     const el = $('chFindings');
-    const types = TYPES.filter(t => $('fType').value === 'all' || $('fType').value === t.key);
-    const data = FINDINGS.map(f => ({
-      ...f, label: f.key === 'stale' ? staleLabel() : f.label,
+    const types = TYPES.filter(t => !anySel('type') || isSel('type', t.key));
+    const data = findingDefs().map(f => ({
+      ...f,
       vals: types.map(t => rows.filter(r => r.type === t.key && flags(r).includes(f.key)).length)
     }));
     legend($('lgFindings'), types.map(t => ({ label: t.label, color: t.color })));
@@ -695,127 +887,149 @@
       lt.textContent = d.label;
       d.vals.forEach((v, ti) => {
         const t = types[ti], y = gy + ti * (barH + gap), w = v ? Math.max(2, plotW * v / max) : 0;
-        const isFocus = focus && focus.kind === 'finding' && focus.value === d.key && (!focus.type || focus.type === t.key);
-        const g = svgEl('g', { class: 'hit' + (focus && focus.kind === 'finding' && !isFocus ? ' dim' : ''), 'aria-label': `${d.label}, ${t.label}: ${v}` }, svg);
+        const g = svgEl('g', { class: 'hit' + (anySel('finding') && !isSel('finding', d.key) ? ' dim' : ''),
+          'aria-label': `${d.label}, ${t.label}: ${v}`, 'aria-pressed': String(isSel('finding', d.key)) }, svg);
         svgEl('rect', { x: labelW, y: y - 1, width: W - labelW, height: barH + 2, fill: 'transparent' }, g);
         if (w) svgEl('path', { d: hBar(labelW + 1, y, w, barH), fill: t.color, class: 'mark' }, g);
         const vt = svgEl('text', { x: labelW + 1 + w + 6, y: y + barH / 2 + 4, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, g);
         vt.textContent = fmtInt.format(v);
         const total = rows.filter(r => r.type === t.key).length;
-        const tipFn = (e) => showTip(e, `${fmtInt.format(v)} of ${fmtInt.format(total)}`, `${t.label} · ${d.label}`, t.color, 'click to list');
+        const tipFn = (e) => showTip(e, `${fmtInt.format(v)} of ${fmtInt.format(total)}`, `${t.label} · ${d.label}`, t.color, `click to ${isSel('finding', d.key) ? 'remove filter' : 'filter by this finding'}`);
         g.addEventListener('pointermove', tipFn); g.addEventListener('focus', tipFn);
         g.addEventListener('pointerleave', hideTip); g.addEventListener('blur', hideTip);
-        hitKeys(g, () => setFocus({ kind: 'finding', value: d.key, type: t.key, label: `${d.label} · ${t.label}` }));
+        hitKeys(g, () => toggle('finding', d.key));
       });
     });
     el.replaceChildren(svg);
     dataTable($('tbFindings'), ['Finding', ...types.map(t => t.label)], data.map(d => [d.label, ...d.vals.map(v => fmtInt.format(v))]));
   }
 
-  // ------------------------------------------------- credential expiry ----
-  function renderCredentials(rows) {
-    $('credCard').classList.toggle('hidden', !META.hasCreds);
-    if (!META.hasCreds) return;
+  // ------------------------------------------- segmented (part-of-whole) bars --
+  // items: [{key, label, color, ink}] - counted with test(row, key); clicking a part toggles that filter.
+  function segBar(segEl, rowsEl, facetKey, items, rows) {
     const total = rows.length || 1;
-    legend($('lgCreds'), CREDS.map(c => ({ label: c.label, color: c.color })));
-    const seg = $('segCreds'); seg.replaceChildren();
-    const rowsEl = $('rowsCreds'); rowsEl.replaceChildren();
-    CREDS.forEach(c => {
-      const n = rows.filter(r => credBucket(r) === c.key).length;
-      const share = n / total * 100;
-      const act = () => setFocus({ kind: 'cred', value: c.key, label: `Credentials: ${c.label}` });
+    segEl.replaceChildren(); rowsEl.replaceChildren();
+    items.forEach(o => {
+      const n = rows.filter(r => FACET[facetKey].test(r, o.key)).length;
+      const pct = n / total * 100;
+      const act = () => toggle(facetKey, o.key);
+      const on = isSel(facetKey, o.key);
       if (n) {
         const d = document.createElement('div');
-        d.style.flex = `${n} 1 0`; d.style.background = c.color; d.style.color = c.ink;
-        d.tabIndex = 0; d.setAttribute('role', 'button');
-        d.setAttribute('aria-label', `${c.label}: ${n} apps, ${share.toFixed(0)}%`);
-        if (focus && focus.kind === 'cred' && focus.value !== c.key) d.classList.add('dim');
-        const label = `${Math.round(share)}%`;
-        requestAnimationFrame(() => { if (d.clientWidth >= label.length * 8 + 16) d.textContent = label; });
-        const tipFn = (e) => showTip(e, `${fmtInt.format(n)} apps · ${share.toFixed(1)}%`, c.label, c.color, 'click to list');
-        d.addEventListener('pointermove', tipFn); d.addEventListener('focus', tipFn);
-        d.addEventListener('pointerleave', hideTip); d.addEventListener('blur', hideTip);
-        d.addEventListener('click', act);
-        d.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
-        seg.append(d);
-      }
-      const sw = document.createElement('span'); sw.style.cssText = `width:10px;height:10px;border-radius:2px;background:${c.color}`;
-      const nm = document.createElement('span'); nm.textContent = c.label;
-      const num_ = document.createElement('span'); num_.className = 'num'; num_.textContent = fmtInt.format(n);
-      const p = document.createElement('span'); p.className = 'pct'; p.textContent = `${share.toFixed(1)}%`;
-      rowsEl.append(sw, nm, num_, p);
-    });
-  }
-
-  // --------------------------------------------------- ownership bar -------
-  function renderOwnership(rows) {
-    const total = rows.length || 1;
-    const items = OWNERSHIP.map(o => ({ ...o, n: rows.filter(r => r.ownership === o.key).length }));
-    const shown = META.hasOwnerStatus ? items : items.filter(o => o.key === 'ok' || o.key === 'none')
-      .map(o => o.key === 'ok' ? { ...o, label: 'Has owner(s) (status unknown)' } : o);
-    legend($('lgOwners'), shown.map(o => ({ label: o.label, color: o.color })));
-    const seg = $('segOwners'); seg.replaceChildren();
-    const rowsEl = $('rowsOwners'); rowsEl.replaceChildren();
-    shown.forEach(o => {
-      const pct = o.n / total * 100;
-      const act = () => setFocus({ kind: 'owner', value: o.key, label: o.label });
-      if (o.n) {
-        const d = document.createElement('div');
-        d.style.flex = `${o.n} 1 0`; d.style.background = o.color; d.style.color = o.ink;
-        d.tabIndex = 0; d.setAttribute('role', 'button');
-        d.setAttribute('aria-label', `${o.label}: ${o.n} apps, ${pct.toFixed(0)}%`);
-        if (focus && focus.kind === 'owner' && focus.value !== o.key) d.classList.add('dim');
+        d.style.flex = `${n} 1 0`; d.style.background = o.color; d.style.color = o.ink;
+        d.tabIndex = 0; d.setAttribute('role', 'button'); d.setAttribute('aria-pressed', String(on));
+        d.setAttribute('aria-label', `${o.label}: ${n} apps, ${pct.toFixed(0)}%`);
+        if (anySel(facetKey) && !on) d.classList.add('dim');
         const label = `${Math.round(pct)}%`;
         // only print the share inside when it fits comfortably
         requestAnimationFrame(() => { if (d.clientWidth >= label.length * 8 + 16) d.textContent = label; });
-        const tipFn = (e) => showTip(e, `${fmtInt.format(o.n)} apps · ${pct.toFixed(1)}%`, o.label, o.color, 'click to list');
+        const tipFn = (e) => showTip(e, `${fmtInt.format(n)} apps · ${pct.toFixed(1)}%`, o.label, o.color, `click to ${on ? 'remove filter' : 'filter'}`);
         d.addEventListener('pointermove', tipFn); d.addEventListener('focus', tipFn);
         d.addEventListener('pointerleave', hideTip); d.addEventListener('blur', hideTip);
         d.addEventListener('click', act);
         d.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
-        seg.append(d);
+        segEl.append(d);
       }
-      const sw = document.createElement('span'); sw.className = 'sw'; sw.style.cssText = `width:10px;height:10px;border-radius:2px;background:${o.color}`;
+      const sw = document.createElement('span'); sw.style.cssText = `width:10px;height:10px;border-radius:2px;background:${o.color}`;
       const nm = document.createElement('span'); nm.textContent = o.label;
-      const n = document.createElement('span'); n.className = 'num'; n.textContent = fmtInt.format(o.n);
+      const nn = document.createElement('span'); nn.className = 'num'; nn.textContent = fmtInt.format(n);
       const p = document.createElement('span'); p.className = 'pct'; p.textContent = `${pct.toFixed(1)}%`;
-      rowsEl.append(sw, nm, n, p);
+      rowsEl.append(sw, nm, nn, p);
     });
   }
 
+  function renderCredentials(base) {
+    $('credCard').classList.toggle('hidden', !META.hasCreds);
+    if (!META.hasCreds) return;
+    legend($('lgCreds'), CREDS.map(c => ({ label: c.label, color: c.color })));
+    segBar($('segCreds'), $('rowsCreds'), 'cred', CREDS, filtered(base, 'cred'));
+  }
+
+  function renderOwnership(base) {
+    const shown = META.hasOwnerStatus ? OWNERSHIP : OWNERSHIP.filter(o => o.key === 'ok' || o.key === 'none')
+      .map(o => o.key === 'ok' ? { ...o, label: 'Has owner(s) (status unknown)' } : o);
+    legend($('lgOwners'), shown.map(o => ({ label: o.label, color: o.color })));
+    segBar($('segOwners'), $('rowsOwners'), 'owner', shown, filtered(base, 'owner'));
+  }
+
+  function renderPrivilege(base) {
+    $('permGrid').classList.toggle('hidden', !META.hasPerms);
+    if (!META.hasPerms) return;
+    segBar($('segRisk'), $('rowsRisk'), 'risk', LEVELS, filtered(base, 'risk'));
+    segBar($('segOver'), $('rowsOver'), 'over', OVER, filtered(base, 'over'));
+    renderPurpose(filtered(base, 'purpose'));
+  }
+
+  function renderPurpose(rows) {
+    const el = $('chPurpose');
+    const data = [...countBy(rows, r => r.purposes).entries()].sort((a, b) => b[1] - a[1]).map(([key, n]) => ({ key, n }));
+    const W = Math.max(280, el.clientWidth);
+    const labelW = Math.min(190, W * 0.42), barH = 18, gap = 8;
+    const H = Math.max(1, data.length) * (barH + gap) + 4;
+    const plotW = W - labelW - 48;
+    const max = Math.max(1, ...data.map(d => d.n));
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img',
+      'aria-label': 'Apps by purpose: ' + data.map(d => `${d.key} ${d.n}`).join(', ') });
+    svgEl('line', { x1: labelW, x2: labelW, y1: 0, y2: H - 4, stroke: 'var(--axis)', 'stroke-width': 1 }, svg);
+    data.forEach((d, i) => {
+      const y = i * (barH + gap), w = Math.max(2, plotW * d.n / max), on = isSel('purpose', d.key);
+      const g = svgEl('g', { class: 'hit' + (anySel('purpose') && !on ? ' dim' : ''), 'aria-label': `${d.key}: ${d.n} apps`, 'aria-pressed': String(on) }, svg);
+      svgEl('rect', { x: 0, y: y - gap / 2, width: W, height: barH + gap, fill: 'transparent' }, g);
+      const lt = svgEl('text', { x: labelW - 10, y: y + barH / 2 + 4, 'text-anchor': 'end', 'font-size': 12, fill: 'var(--ink-2)' }, g);
+      lt.textContent = d.key;
+      svgEl('path', { d: hBar(labelW + 1, y, w, barH), fill: 'var(--series-1)', class: 'mark' }, g);
+      const vt = svgEl('text', { x: labelW + 1 + w + 6, y: y + barH / 2 + 4, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, g);
+      vt.textContent = fmtInt.format(d.n);
+      const pct = rows.length ? Math.round(d.n / rows.length * 100) : 0;
+      const tipFn = (e) => showTip(e, `${fmtInt.format(d.n)} apps`, d.key, 'var(--series-1)', `${pct}% of apps in view · click to ${on ? 'remove filter' : 'filter'}`);
+      g.addEventListener('pointermove', tipFn); g.addEventListener('focus', tipFn);
+      g.addEventListener('pointerleave', hideTip); g.addEventListener('blur', hideTip);
+      hitKeys(g, () => toggle('purpose', d.key));
+    });
+    if (!data.length) { const t = svgEl('text', { x: 8, y: 16, 'font-size': 12, fill: 'var(--muted)' }, svg); t.textContent = 'No apps in view'; }
+    el.replaceChildren(svg);
+    dataTable($('tbPurpose'), ['Purpose', 'Apps'], data.map(d => [d.key, fmtInt.format(d.n)]));
+  }
+
   // --------------------------------------------------------------- tiles ---
-  function renderTiles(rows) {
+  function renderTiles(base) {
     const tiles = $('tiles'); tiles.replaceChildren();
+    const rows = filtered(base, 'finding');
     const withFlags = rows.filter(r => flags(r).length).length;
     const n = (k) => rows.filter(r => flags(r).includes(k)).length;
     const pct = (v) => rows.length ? `${Math.round(v / rows.length * 100)}% of ${fmtInt.format(rows.length)}` : '';
     const allDis = rows.filter(r => r.ownership === 'all').length;
+    const keys = findingDefs().map(f => f.key);
+    const heroOn = anySel('finding') && findMode === 'any' && keys.every(k => isSel('finding', k));
+    const P = META.hasPerms;
     const defs = [
-      { hero: true, label: 'Apps needing attention', value: withFlags, meta: `${pct(withFlags)} have at least one finding`, f: { kind: 'any', value: 'any', label: 'Any finding' } },
-      { label: 'Never signed in', value: META.signInAvailable ? n('never') : '–', meta: META.signInAvailable ? pct(n('never')) : 'no sign-in data', f: { kind: 'finding', value: 'never', label: 'Never signed in' } },
-      { label: 'No owners', value: n('noOwners'), meta: pct(n('noOwners')), f: { kind: 'finding', value: 'noOwners', label: 'No owners' } },
+      { hero: true, label: 'Apps needing attention', value: withFlags, meta: `${pct(withFlags)} have at least one finding`, on: heroOn,
+        act: () => { if (heroOn) clearFacet('finding'); else { SEL.finding = new Set(keys); findMode = 'any'; render(); } } },
+      { label: 'Never signed in', value: META.signInAvailable ? n('never') : '–', meta: META.signInAvailable ? pct(n('never')) : 'no sign-in data', k: 'never' },
+      { label: 'No owners', value: n('noOwners'), meta: pct(n('noOwners')), k: 'noOwners' },
       { label: 'Disabled owner(s)', value: META.hasOwnerStatus ? n('disabled') : '–',
-        meta: META.hasOwnerStatus ? `${fmtInt.format(allDis)} with every owner disabled` : 're-run script for status',
-        f: { kind: 'finding', value: 'disabled', label: 'Disabled owner(s)' } },
-      { label: staleLabel(), value: n('stale'), meta: pct(n('stale')), f: { kind: 'finding', value: 'stale', label: staleLabel() } },
-      { label: 'Expired credentials', value: META.hasCreds ? n('credExpired') : '–', meta: META.hasCreds ? `${fmtInt.format(rows.filter(r => credBucket(r) === 'expired').length)} with every credential expired` : 're-run script for credentials',
-        f: { kind: 'finding', value: 'credExpired', label: 'Expired credential(s)' } },
-      { label: 'Credential expiring soon', value: META.hasCreds ? n('credExpiring') : '–', meta: META.hasCreds ? 'renew before it lapses' : 're-run script for credentials',
-        f: { kind: 'finding', value: 'credExpiring', label: 'Credential expiring soon' } },
+        meta: META.hasOwnerStatus ? `${fmtInt.format(allDis)} with every owner disabled` : 're-run script for status', k: 'disabled' },
+      { label: staleLabel(), value: n('stale'), meta: pct(n('stale')), k: 'stale' },
+      { label: 'Critical / high permissions', value: P ? n('privHigh') : '–',
+        meta: P ? `${fmtInt.format(rows.filter(r => r.risk === 'Critical').length)} critical` : 're-run script for permissions', k: 'privHigh' },
+      { label: 'Over-privileged', value: P ? n('overPriv') : '–',
+        meta: P ? `${fmtInt.format(rows.filter(r => r.over === 'Yes').length)} likely · ${fmtInt.format(rows.filter(r => r.over === 'Possibly').length)} possibly` : 're-run script for permissions', k: 'overPriv' },
+      { label: 'Expired credentials', value: META.hasCreds ? n('credExpired') : '–', meta: META.hasCreds ? `${fmtInt.format(rows.filter(r => credBucket(r) === 'expired').length)} with every credential expired` : 're-run script for credentials', k: 'credExpired' },
+      { label: 'Credential expiring soon', value: META.hasCreds ? n('credExpiring') : '–', meta: META.hasCreds ? 'renew before it lapses' : 're-run script for credentials', k: 'credExpiring' },
     ];
     defs.forEach(d => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'tile' + (d.hero ? ' hero' : '');
-      const active = focus && d.f && focus.kind === d.f.kind && focus.value === d.f.value && !focus.type;
-      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      const usable = d.hero || keys.includes(d.k);
+      b.setAttribute('aria-pressed', String(d.hero ? d.on : isSel('finding', d.k)));
       const l = document.createElement('span'); l.className = 'label';
       if (!d.hero) { const dot = document.createElement('span'); dot.className = 'flagdot'; l.append(dot); }
       l.append(document.createTextNode(d.label));
       const v = document.createElement('span'); v.className = 'value'; v.textContent = typeof d.value === 'number' ? fmtInt.format(d.value) : d.value;
       const m = document.createElement('span'); m.className = 'meta'; m.textContent = d.meta;
       b.append(l, v, m);
-      b.addEventListener('click', () => setFocus(d.f));
-      if (d.hero) b.style.cursor = 'pointer';
+      if (usable) b.addEventListener('click', d.act || (() => toggle('finding', d.k)));
+      else { b.disabled = true; b.style.cursor = 'default'; }
       tiles.append(b);
     });
   }
@@ -825,20 +1039,24 @@
     { key: 'type',     label: 'Type',        get: r => r.type },
     { key: 'name',     label: 'Name',        get: r => r.name.toLowerCase() },
     { key: 'risk',     label: 'Findings',    get: r => flags(r).length },
+    { key: 'priv',     label: 'API permissions', when: () => META.hasPerms,
+      get: r => (r.risk ? LEVEL_RANK[r.risk] * 10 + 1 : 0) + ({ Yes: 3, Possibly: 2, No: 1 }[r.over] || 0) / 10 + (r.appPerms.length + r.delPerms.length) / 1e4 },
+    { key: 'purpose',  label: 'Purpose', when: () => META.hasPerms, get: r => r.purposes.join(', ').toLowerCase() || '~' },
     { key: 'last',     label: 'Last sign-in', get: r => r.last ? r.last.getTime() : -1 },
     { key: 'days',     label: 'Days',        get: r => r.days ?? Infinity },
     { key: 'method',   label: 'Method',      get: r => r.method },
     { key: 'created',  label: 'Created',     get: r => r.created ? r.created.getTime() : -1 },
     { key: 'owners',   label: 'Owners',      get: r => r.ownerCount },
     { key: 'creds',    label: 'Credentials (next expiry)', get: r => r.credCount ? (r.credStatus === 'All expired' ? -1e9 : r.nextExpiryDays ?? 1e9) : 2e9 },
-    { key: 'recent',   label: 'Recent users', get: r => r.recent.length && r.recent[0].when ? r.recent[0].when.getTime() : -1 },
+    { key: 'recent',   label: 'Recent users', when: () => META.hasRecent, get: r => r.recent.length && r.recent[0].when ? r.recent[0].when.getTime() : -1 },
     { key: 'appId',    label: 'App ID',      get: r => r.appId },
   ];
-  const FLAG_LABEL = { never: 'Never signed in', noOwners: 'No owners', disabled: 'Disabled owner', stale: null, credExpired: 'Expired credential', credExpiring: 'Credential expiring soon' };
+  const FLAG_LABEL = { never: 'Never signed in', noOwners: 'No owners', disabled: 'Disabled owner', stale: null, credExpired: 'Expired credential', credExpiring: 'Credential expiring soon', privHigh: 'High-impact permissions', overPriv: 'Over-privileged' };
+  const visibleCols = () => COLS.filter(c => !c.when || c.when());
 
   function renderTable(rows) {
     const head = $('thead'); head.replaceChildren();
-    COLS.filter(c => c.key !== 'recent' || META.hasRecent).forEach(c => {
+    visibleCols().forEach(c => {
       const th = document.createElement('th'); th.className = 'sortable'; th.scope = 'col';
       th.textContent = c.label; th.tabIndex = 0;
       th.setAttribute('aria-sort', sort.key === c.key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none');
@@ -848,7 +1066,7 @@
       th.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
       head.append(th);
     });
-    const col = COLS.find(c => c.key === sort.key);
+    const col = visibleCols().find(c => c.key === sort.key) || COLS[2];
     const sorted = [...rows].sort((a, b) => {
       const x = col.get(a), y = col.get(b);
       const c = x < y ? -1 : x > y ? 1 : 0;
@@ -870,6 +1088,7 @@
       const tF = td(); const chips = document.createElement('div'); chips.className = 'chips';
       flags(r).forEach(f => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = FLAG_LABEL[f] || staleLabel(); chips.append(c); });
       tF.append(chips);
+      if (META.hasPerms) { privCell(td('priv'), r); purposeCell(td('purpose'), r); }
       const tL = td('nowrap'); tL.textContent = r.last ? fmtDate(r.last) : (r.signInAvail ? 'Never' : 'n/a'); if (!r.last) tL.classList.add('muted');
       td('num').textContent = r.days == null ? '' : fmtInt.format(r.days);
       td().textContent = r.method;
@@ -910,7 +1129,7 @@
       frag.append(tr);
     });
     if (!sorted.length) {
-      const tr = document.createElement('tr'); const d = document.createElement('td'); d.colSpan = COLS.length - (META.hasRecent ? 0 : 1);
+      const tr = document.createElement('tr'); const d = document.createElement('td'); d.colSpan = visibleCols().length;
       d.className = 'muted'; d.textContent = 'No apps match the current filters.'; tr.append(d); frag.append(tr);
     }
     tb.append(frag);
@@ -923,6 +1142,150 @@
     }
   }
 
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function permList(list) {
+    const ul = el('ul', 'perms');
+    list.forEach(p => {
+      const li = el('li'); li.style.setProperty('--c', LEVEL_COLOR[p.level] || 'var(--neutral-mark)');
+      li.title = `${p.level} risk`;
+      const t = el('span'); t.append(el('span', null, p.perm), el('span', 'res', p.res ? ` · ${p.res}` : ''), el('span', 'note', p.note ? ` · ${p.note}` : ''));
+      li.append(t); ul.append(li);
+    });
+    return ul;
+  }
+  function privCell(cell, r) {
+    if (!r.risk) { cell.textContent = 'Not checked'; cell.classList.add('muted'); return; }
+    const top = el('div');
+    const lv = el('span', 'lvl', r.risk === 'None' ? 'None' : r.risk); lv.style.setProperty('--c', LEVEL_COLOR[r.risk]);
+    lv.title = 'Highest-impact permission this app holds';
+    top.append(lv); cell.append(top);
+    if (r.over === 'Yes' || r.over === 'Possibly') cell.append(el('div', 'over ' + (r.over === 'Yes' ? 'yes' : 'maybe'), r.over === 'Yes' ? 'Over-privileged' : 'Possibly over-privileged'));
+    const nA = r.appPerms.length, nD = r.delPerms.length;
+    if (!nA && !nD && !r.privFindings.length) { cell.append(el('div', 'muted', 'No API permissions')); return; }
+    const d = el('details');
+    d.append(el('summary', null, [nA && `${nA} application`, nD && `${nD} delegated`].filter(Boolean).join(' · ') || 'Details'));
+    if (nA) { d.append(el('h4', null, 'Application (as the app)')); d.append(permList(r.appPerms)); }
+    if (nD) { d.append(el('h4', null, 'Delegated (as the user)')); d.append(permList(r.delPerms)); }
+    if (r.privFindings.length) { d.append(el('h4', null, 'Findings')); const ul = el('ul', 'plain'); r.privFindings.forEach(f => ul.append(el('li', null, f))); d.append(ul); }
+    if (r.privRec.length) { d.append(el('h4', null, 'Recommendation')); const ul = el('ul', 'plain'); r.privRec.forEach(f => ul.append(el('li', null, f))); d.append(ul); }
+    cell.append(d);
+  }
+  function purposeCell(cell, r) {
+    if (!r.purposes.length) { cell.textContent = '–'; cell.classList.add('muted'); return; }
+    const chips = el('div', 'chips');
+    r.purposes.forEach(p => chips.append(el('span', 'chip p', p)));
+    cell.append(chips);
+    if (r.prov && !/^Not checked/.test(r.prov)) cell.append(el('div', 'muted', `Provisioning: ${r.prov}`));
+  }
+
+  // ----------------------------------------------------------- dropdowns --
+  function renderFacets(base) {
+    const host = $('facets');
+    const ae = document.activeElement;
+    const refocus = ae && host.contains(ae) ? { f: ae.dataset.f, v: ae.dataset.v, role: ae.dataset.role } : null;
+    host.replaceChildren();
+    FACETS.filter(f => f.when()).forEach(f => {
+      const d = el('details', 'facet' + (anySel(f.key) ? ' on' : ''));
+      d.dataset.f = f.key;
+      const sum = el('summary'); sum.dataset.f = f.key; sum.dataset.role = 'summary';
+      sum.append(document.createTextNode(f.label));
+      if (anySel(f.key)) sum.append(el('span', 'badge', String(SEL[f.key].size)));
+      d.append(sum);
+      if (openFacet === f.key) { d.open = true; d.append(facetPop(f, base)); }
+      d.addEventListener('toggle', () => {
+        if (d.open) {
+          if (openFacet !== f.key) { openFacet = f.key; renderFacets(scoped()); focusIn(f.key); }
+        } else if (openFacet === f.key) { openFacet = null; }
+      });
+      host.append(d);
+    });
+    if (refocus) {
+      const sel = refocus.role === 'search' ? `[data-role="search"][data-f="${refocus.f}"]`
+        : refocus.v != null ? `[data-f="${refocus.f}"][data-v="${CSS.escape(refocus.v)}"]` : `[data-role="${refocus.role}"][data-f="${refocus.f}"]`;
+      const t = host.querySelector(sel); if (t) { t.focus(); if (t.type === 'search') t.setSelectionRange(t.value.length, t.value.length); }
+    }
+    // keep the open dropdown inside the viewport
+    const pop = host.querySelector('.facet-pop');
+    if (pop) {
+      const b = pop.getBoundingClientRect(), over = b.right - (innerWidth - 8);
+      if (over > 0) pop.style.left = `${-Math.min(over, b.left - 8)}px`;
+    }
+  }
+  function focusIn(k) {
+    const t = $('facets').querySelector(`.facet-pop [data-f="${k}"]`); if (t) t.focus();
+  }
+  function facetPop(f, base) {
+    const pop = el('div', 'facet-pop'); pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', f.label);
+    const rows = filtered(base, f.key);
+    const s = SEL[f.key] || new Set();
+    const tools = el('div', 'tools');
+    tools.append(el('span', null, s.size ? `${s.size} selected` : 'Pick one or more'));
+    if (f.key === 'finding') {
+      const mode = el('span', 'mode'); mode.title = 'Match apps with any of the selected findings, or with all of them';
+      [['any', 'Any'], ['all', 'All']].forEach(([m, l]) => {
+        const b = el('button', null, l); b.type = 'button'; b.setAttribute('aria-pressed', String(findMode === m));
+        b.dataset.f = f.key; b.dataset.role = 'mode-' + m;
+        b.addEventListener('click', () => { findMode = m; render(); });
+        mode.append(b);
+      });
+      tools.append(mode);
+    }
+    if (s.size) { const c = el('button', null, 'Clear'); c.type = 'button'; c.dataset.f = f.key; c.dataset.role = 'clear'; c.addEventListener('click', () => clearFacet(f.key)); tools.append(c); }
+    pop.append(tools);
+    let opts = f.options(base);
+    if (f.search) {
+      const q = el('input'); q.type = 'search'; q.placeholder = 'Find a permission'; q.value = permQuery;
+      q.dataset.f = f.key; q.dataset.role = 'search'; q.setAttribute('aria-label', 'Find a permission');
+      q.addEventListener('input', () => { permQuery = q.value; renderFacets(scoped()); });
+      pop.append(q);
+      const ql = permQuery.trim().toLowerCase();
+      const chosen = opts.filter(o => s.has(o.key));
+      const rest = opts.filter(o => !s.has(o.key) && (!ql || o.key.toLowerCase().includes(ql)));
+      const LIMIT = 60;
+      opts = [...chosen, ...rest.slice(0, LIMIT)];
+      if (rest.length > LIMIT) pop.append(el('div', 'hint', `Showing ${LIMIT} of ${fmtInt.format(rest.length)}, highest risk first: type to narrow`));
+      if (!opts.length) pop.append(el('div', 'hint', 'No permissions match'));
+    }
+    opts.forEach(o => {
+      const n = rows.filter(r => f.test(r, o.key)).length;
+      const lab = el('label', 'opt' + (n ? '' : ' zero'));
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = s.has(o.key); cb.dataset.f = f.key; cb.dataset.v = o.key;
+      cb.addEventListener('change', () => toggle(f.key, o.key));
+      const sw = el('span', 'sw'); if (o.color) sw.style.background = o.color;
+      const txt = el('span', 'txt', o.label);
+      if (o.sub || o.hint) txt.append(el('small', null, o.sub || o.hint));
+      lab.append(cb, sw, txt, el('span', 'n', fmtInt.format(n)));
+      pop.append(lab);
+    });
+    return pop;
+  }
+  function renderActive(base, list) {
+    const bar = $('activeBar'); bar.replaceChildren();
+    const n = activeCount();
+    bar.append(el('span', null, n ? `${fmtInt.format(list.length)} of ${fmtInt.format(base.length)} apps match` : `${fmtInt.format(base.length)} apps · pick filters above or click a chart`));
+    const keys = findingDefs().map(f => f.key);
+    const allFindings = anySel('finding') && findMode === 'any' && keys.every(k => isSel('finding', k));
+    FACETS.filter(f => anySel(f.key)).forEach(f => {
+      if (f.key === 'finding' && allFindings) {
+        const c = el('span', 'focus-chip', 'Findings: any finding');
+        const x = el('button', null, '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove filter Findings: any finding');
+        x.addEventListener('click', () => clearFacet('finding')); c.append(x); bar.append(c); return;
+      }
+      [...SEL[f.key]].forEach(v => {
+        const c = el('span', 'focus-chip');
+        c.append(document.createTextNode(`${f.label}${f.key === 'finding' && findMode === 'all' && SEL.finding.size > 1 ? ' (all)' : ''}: ${optionLabel(f.key, v)}`));
+        const x = el('button', null, '×'); x.type = 'button'; x.setAttribute('aria-label', `Remove filter ${f.label}: ${optionLabel(f.key, v)}`);
+        x.addEventListener('click', () => toggle(f.key, v));
+        c.append(x); bar.append(c);
+      });
+    });
+    if (n) {
+      const c = el('button', 'linkbtn', 'Clear all'); c.type = 'button'; c.addEventListener('click', clearAll); bar.append(c);
+      const j = el('button', 'linkbtn', 'View list ↓'); j.type = 'button';
+      j.addEventListener('click', () => $('tblTitle').scrollIntoView({ behavior: 'smooth', block: 'start' })); bar.append(j);
+    }
+  }
+
   function renderBanners() {
     const el = $('banners'); el.replaceChildren();
     const add = (msg) => {
@@ -932,29 +1295,27 @@
       d.append(i, t); el.append(d);
     };
     if (!META.signInAvailable) add('This CSV has no sign-in activity data (the script could not read the sign-in report: it needs AuditLog.Read.All, a reports reader role and an Entra ID P1/P2 licence). "Never signed in" and "Unused" cannot be worked out.');
+    if (!META.permCols) add('This CSV was produced by an older version of the script and has no API permission data. Re-run Get-EntraAppSignInReport.ps1 to see each app\'s permissions, privilege risk and purpose.');
+    else if (!META.hasPerms) add('API permissions were not assessed for this report (it was run with -SkipPermissions), so privilege risk and purpose are not shown.');
+    if (META.provNotChecked) add('SCIM provisioning could not be checked: the account or identity running the script needs Synchronization.Read.All. Other purposes are still shown.');
     if (!META.hasOwnerStatus) add('This CSV was produced by an older version of the script and does not include owner account status. Re-run Get-EntraAppSignInReport.ps1 to see apps with disabled owners.');
   }
 
   function render() {
     if (!ALL.length) return;
     hideTip();
-    const rows = scoped();
-    renderTiles(rows);
-    renderRecency(rows);
-    renderFindings(rows);
-    renderOwnership(rows);
-    renderCredentials(rows);
-    const list = applyFocus(rows);
-    $('tblTitle').textContent = focus ? focus.label : 'All applications in view';
-    $('tblSub').textContent = `${fmtInt.format(list.length)} of ${fmtInt.format(rows.length)} apps`;
-    const chip = $('focusChip'); chip.replaceChildren();
-    if (focus) {
-      const c = document.createElement('span'); c.className = 'focus-chip';
-      c.append(document.createTextNode(focus.label));
-      const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Clear selection');
-      x.addEventListener('click', () => setFocus(null));
-      c.append(x); chip.append(c);
-    }
+    const base = scoped();
+    renderFacets(base);
+    renderTiles(base);
+    renderRecency(filtered(base, 'recency'));
+    renderFindings(filtered(base, 'finding'));
+    renderPrivilege(base);
+    renderOwnership(base);
+    renderCredentials(base);
+    const list = filtered(base);
+    renderActive(base, list);
+    $('tblTitle').textContent = activeCount() ? 'Filtered applications' : 'All applications in view';
+    $('tblSub').textContent = `${fmtInt.format(list.length)} of ${fmtInt.format(base.length)} apps`;
     pageSize = 200;
     renderTable(list);
     lastList = list;
@@ -971,7 +1332,7 @@
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = (focus ? focus.label : 'apps').replace(/[^\w]+/g, '-').toLowerCase() + '.csv';
+    a.download = activeCount() ? 'apps-filtered.csv' : 'apps.csv';
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
@@ -986,7 +1347,9 @@
     const people = ['Alex Morgan', 'Sam Patel', 'Jordan Lee', 'Chris Nolan', 'Priya Shah', 'Taylor Brooks', 'Robin Chen', 'Jamie Fox', 'Casey Wong', 'Drew Evans', 'Morgan Diaz', 'Riley Kim'];
     const disabledPeople = new Set(['Chris Nolan', 'Jamie Fox', 'Drew Evans']);
     const methods = ['Delegated (client)', 'Delegated (resource)', 'App-only (client)', 'App-only (resource)'];
-    const head = ['ObjectType', 'DisplayName', 'AppId', 'ObjectId', 'CreatedDateTime', 'LastSignIn', 'LastSignInType', 'DaysSinceLastSignIn', 'OwnerCount', 'Owners', 'EnabledOwnerCount', 'DisabledOwnerCount', 'DisabledOwners', 'AllOwnersDisabled', 'ServicePrincipalType', 'AccountEnabled', 'SignInAudience', 'PublisherTenantId', 'SignInDataAvailable', 'ReportGeneratedUtc', 'Tags', 'IsCopilotStudio', 'CopilotStudioSignal', 'CredentialCount', 'SecretCount', 'CertificateCount', 'ExpiredCredentialCount', 'NextCredentialExpiry', 'CredentialStatus', 'Credentials', 'RecentUsers', 'LastUserSignIn', 'RecentUsersStatus'];
+    const head = ['ObjectType', 'DisplayName', 'AppId', 'ObjectId', 'CreatedDateTime', 'LastSignIn', 'LastSignInType', 'DaysSinceLastSignIn', 'OwnerCount', 'Owners', 'EnabledOwnerCount', 'DisabledOwnerCount', 'DisabledOwners', 'AllOwnersDisabled', 'ServicePrincipalType', 'AccountEnabled', 'SignInAudience', 'PublisherTenantId', 'SignInDataAvailable', 'ReportGeneratedUtc', 'Tags', 'IsCopilotStudio', 'CopilotStudioSignal', 'CredentialCount', 'SecretCount', 'CertificateCount', 'ExpiredCredentialCount', 'NextCredentialExpiry', 'CredentialStatus', 'Credentials', 'RecentUsers', 'LastUserSignIn', 'RecentUsersStatus',
+      'Purposes', 'SsoMode', 'Provisioning', 'ApplicationPermissions', 'DelegatedPermissions', 'ConfiguredPermissions', 'ApplicationPermissionCount', 'DelegatedPermissionCount',
+      'PrivilegeRisk', 'OverPrivileged', 'PrivilegeFindings', 'PrivilegeRecommendation'];
     const guid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(rnd() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
     const rows = [];
     const make = (type, name, copilot) => {
@@ -1003,15 +1366,68 @@
       const fmt = own.map(p => `${p} <${p.toLowerCase().replace(' ', '.')}@contoso.com>${disabledPeople.has(p) ? ' [disabled]' : ''}`);
       const dis = own.filter(p => disabledPeople.has(p));
       method = last ? pick(methods) : '';
+      const third = type === 'EnterpriseApp' && !copilot && rnd() < 0.5;
+      const credCols = sampleCreds(type, created);
       rows.push([type, name, guid(), guid(), iso(created), last ? iso(last) : '', method,
         last ? String(Math.floor((now - last) / DAY)) : '', String(own.length), fmt.join('; '),
         String(own.length - dis.length), String(dis.length), fmt.filter(f => f.endsWith('[disabled]')).join('; '),
         own.length && dis.length === own.length ? 'True' : 'False',
         type === 'EnterpriseApp' ? 'Application' : '', type === 'EnterpriseApp' ? (rnd() < 0.08 ? 'False' : 'True') : '',
-        pick(['AzureADMyOrg', 'AzureADMultipleOrgs']), type === 'EnterpriseApp' && rnd() < 0.5 ? guid() : 'contoso-tenant', 'True', iso(now),
+        pick(['AzureADMyOrg', 'AzureADMultipleOrgs']), third ? guid() : 'contoso-tenant', 'True', iso(now),
         copilot && type === 'EnterpriseApp' ? `AgentCreatedBy:CopilotStudio; power-virtual-agents-${guid()}` : '',
         copilot ? 'True' : 'False', copilot ? 'Tag: AgentCreatedBy:CopilotStudio' + (type === 'EnterpriseApp' ? '' : ' (on enterprise app)') : '',
-        ...sampleCreds(type, created), ...sampleRecent(last, method)]);
+        ...credCols, ...sampleRecent(last, method), ...samplePerms(type, last, method, copilot, third, +credCols[1], own.length)]);
+    };
+    // Permissions, purpose and privilege, following the script's rules in a simplified way
+    const G = 'Microsoft Graph';
+    const APP_POOL = [[G, 'User.Read.All', 'Medium'], [G, 'Directory.Read.All', 'Medium'], [G, 'Group.Read.All', 'Medium'], [G, 'AuditLog.Read.All', 'Medium'],
+      [G, 'Reports.Read.All', 'Medium'], [G, 'Calendars.Read', 'Medium'], [G, 'Sites.Selected', 'Medium'], [G, 'Mail.Send', 'High'], [G, 'Mail.ReadWrite', 'High'],
+      [G, 'Files.Read.All', 'High'], [G, 'Sites.Read.All', 'High'], [G, 'User.ReadWrite.All', 'High'], [G, 'Group.ReadWrite.All', 'High'],
+      [G, 'Application.ReadWrite.All', 'Critical'], [G, 'Directory.ReadWrite.All', 'Critical'], [G, 'AppRoleAssignment.ReadWrite.All', 'Critical'],
+      ['Office 365 SharePoint Online', 'Sites.FullControl.All', 'Critical'], ['Office 365 Exchange Online', 'full_access_as_app', 'Critical'], ['Contoso Reporting API', 'Reports.Export', 'Low']];
+    const DEL_POOL = [[G, 'Files.ReadWrite.All', 'Medium'], [G, 'Mail.Read', 'Medium'], [G, 'Calendars.ReadWrite', 'Medium'], [G, 'Sites.Read.All', 'Medium'],
+      [G, 'User.ReadBasic.All', 'Low'], [G, 'Group.Read.All', 'Low'], [G, 'Chat.Read', 'Low'], ['Azure Service Management', 'user_impersonation', 'Low'], [G, 'Directory.AccessAsUser.All', 'High']];
+    const SIGNIN = ['openid', 'profile', 'email', 'offline_access', 'User.Read'];
+    const RANK = { Critical: 4, High: 3, Medium: 2, Low: 1, None: 0 };
+    const samplePerms = (type, last, m, copilot, third, secrets, owners) => {
+      const purposes = [], app = [], del = [];
+      const r = rnd();
+      let sso = '', prov = '';
+      if (type === 'EnterpriseApp' && !copilot && r < 0.45) { sso = 'saml'; purposes.push('SAML SSO'); }
+      else if (type === 'EnterpriseApp' && !copilot && r < 0.5) { sso = 'password'; purposes.push('Password SSO'); }
+      else if (r < 0.8 || copilot) purposes.push('OIDC / OAuth SSO');
+      if (sso === 'saml' && rnd() < 0.35) { prov = 'scim (Active)'; purposes.push('Provisioning (SCIM)'); }
+      if (!sso && type === 'AppRegistration') { const w = rnd(); purposes.push(w < 0.5 ? 'Web app' : w < 0.7 ? 'Single-page app' : w < 0.8 ? 'Mobile / desktop app' : 'API'); }
+      if (!sso) SIGNIN.slice(0, 2 + Math.floor(rnd() * 4)).forEach(p => del.push([G, p, 'None', 'admin consent']));
+      if (rnd() < (copilot ? 0.2 : 0.4)) { const k = 1 + Math.floor(rnd() * 3); for (let i = 0; i < k; i++) { const p = pick(DEL_POOL); if (!del.some(d => d[1] === p[1])) del.push([...p, rnd() < 0.6 ? 'admin consent' : `${1 + Math.floor(rnd() * 40)} users`]); } }
+      const wantApp = !sso && rnd() < (type === 'AppRegistration' ? 0.45 : 0.3);
+      if (wantApp) {
+        const k = 1 + Math.floor(rnd() * (rnd() < 0.1 ? 12 : 4));
+        for (let i = 0; i < k; i++) { const p = rnd() < 0.7 ? pick(APP_POOL.slice(0, 13)) : pick(APP_POOL); if (!app.some(a => a[1] === p[1])) app.push(p); }
+        purposes.push('Background service (app-only)');
+      }
+      // delegated permissions without admin consent rate one step lower
+      del.forEach(d => { if (!/admin/.test(d[3]) && d[2] !== 'None' && d[1] !== 'Directory.AccessAsUser.All') d[2] = { High: 'Medium', Medium: 'Low', Low: 'Low' }[d[2]]; });
+      if (!purposes.length) purposes.push('Unclear');
+      const all = [...app.map(a => a[2]), ...del.map(d => d[2])];
+      const level = all.length ? all.reduce((a, b) => RANK[b] > RANK[a] ? b : a, 'None') : 'None';
+      const hiApp = app.filter(a => RANK[a[2]] >= 3), hi = [...hiApp, ...del.filter(d => RANK[d[2]] >= 3)];
+      const findings = [], recs = [];
+      let over = 'No';
+      if (hi.length) findings.push(`${hi.length} high-impact permission(s): ${hi.map(h => `${h[1]} (${h[2]})`).join(', ')}`);
+      const days = last ? (now - last) / DAY : null;
+      if (hi.length && (days == null || days > 90)) { over = 'Yes'; findings.push(days == null ? 'Never signed in but holds high-impact permissions' : `Not used for ${Math.floor(days)} days but holds high-impact permissions`); recs.push('Remove the permissions (or the app) if it is no longer needed'); }
+      if (app.length && last && !/App-only/.test(m)) { over = 'Yes'; findings.push('Application permissions granted but no app-only sign-ins recorded: they may be unused'); recs.push('Check whether the app really calls the API as itself, and remove unused application permissions'); }
+      if (app.length > 10) { if (over === 'No') over = 'Possibly'; findings.push(`${app.length} application permissions: broad access`); recs.push('Review each permission; split the app by function if it needs this many'); }
+      if (third && hiApp.length) { if (over === 'No') over = 'Possibly'; findings.push('Third-party (multi-tenant) app with high-impact application permissions in your tenant'); recs.push('Confirm with the vendor that each application permission is needed'); }
+      if (hiApp.length && secrets) { if (over === 'No') over = 'Possibly'; findings.push('Authenticates with client secrets'); recs.push('Use a certificate or a managed identity / federated credential instead of secrets'); }
+      if (app.some(a => a[2] === 'Critical') && owners) { if (over === 'No') over = 'Possibly'; findings.push(`${owners} user owner(s) can add credentials to this app and so use its critical permissions`); recs.push('Remove owners who do not need it, or protect them as privileged accounts'); }
+      if (hi.length && !recs.length) recs.push('Confirm each high-impact permission is needed, and prefer narrower ones (e.g. Sites.Selected, Mail.* with an application access policy)');
+      const srt = (l) => [...l].sort((a, b) => RANK[b[2]] - RANK[a[2]] || a[1].localeCompare(b[1]));
+      return [purposes.join('; '), sso, prov,
+        srt(app).map(a => `${a[0]}/${a[1]} (${a[2]})`).join('; '), srt(del).map(d => `${d[0]}/${d[1]} (${d[2]}, ${d[3]})`).join('; '),
+        [...app.map(a => `${a[0]}/${a[1]} (Application)`), ...del.map(d => `${d[0]}/${d[1]} (Delegated)`)].join('; '),
+        String(app.length), String(del.length), level, over, findings.join('; '), recs.join('; ')];
     };
     const users = ['Alex Morgan', 'Sam Patel', 'Jordan Lee', 'Priya Shah', 'Taylor Brooks', 'Robin Chen', 'Casey Wong', 'Morgan Diaz', 'Riley Kim', 'Hana Ito', 'Omar Haddad', 'Lena Novak'];
     let method = '';
@@ -1058,12 +1474,17 @@
   $('file').addEventListener('change', e => { readFile(e.target.files[0]); e.target.value = ''; });
   $('btnSample').addEventListener('click', () => load(sampleCsv(), 'Sample data'));
   $('btnExport').addEventListener('click', exportRows);
-  ['fType', 'fStale', 'fDisabledSp', 'fCopilot'].forEach(id => $(id).addEventListener('change', render));
+  ['fStale', 'fDisabledSp', 'fCopilot'].forEach(id => $(id).addEventListener('change', render));
+  // close an open dropdown on an outside click or Escape
+  document.addEventListener('click', e => { if (openFacet && !e.target.closest('details.facet')) { openFacet = null; render(); } });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && openFacet) { const k = openFacet; openFacet = null; render(); const s = $('facets').querySelector(`summary[data-f="${k}"]`); if (s) s.focus(); }
+  });
   let searchT; $('fSearch').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(render, 150); });
   ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('over'); }));
   ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || e.target === document.documentElement) $('drop').classList.remove('over'); }));
   document.addEventListener('drop', e => readFile(e.dataTransfer.files[0]));
-  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (ALL.length) { const r = scoped(); renderRecency(r); renderFindings(r); } }, 120); });
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (ALL.length) render(); }, 120); });
   // Hosted mode: the reporting portal opens this page with ?src=/api/... to load a stored report.
   // Only same-origin /api/ paths are accepted.
   (() => {
