@@ -71,7 +71,7 @@
     margin: 0; background: var(--page); color: var(--ink);
     font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
   }
-  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px 16px 48px; }
+  .wrap { max-width: none; margin: 0; padding: 24px clamp(16px, 2vw, 32px) 48px; }
   header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
   h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
   .sub { color: var(--ink-2); margin: 0; }
@@ -169,14 +169,26 @@
   th .arrow { color: var(--muted); margin-left: 4px; }
   td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   td.nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  td.owners { min-width: 220px; max-width: 380px; }
-  td.creds { min-width: 220px; max-width: 320px; font-size: 12px; }
+  td.owners { min-width: 150px; max-width: 260px; }
+  td.creds { min-width: 170px; max-width: 280px; font-size: 12px; }
+  td.last { min-width: 110px; }
+  td.findings { min-width: 150px; }
+  td.findings { max-width: 190px; }
+  td.findings .chip, td.purpose .chip { white-space: normal; }
+  .small { font-size: 12px; }
+  .appid { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; margin-top: 2px; }
+  .nm { font-weight: 500; }
+  details.cols { position: relative; }
+  details.cols > summary { list-style: none; cursor: pointer; border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; background: var(--surface); }
+  details.cols > summary::-webkit-details-marker { display: none; }
+  details.cols > summary:hover { background: var(--surface-2); }
+  details.cols .facet-pop { left: auto; right: 0; min-width: 200px; }
   td.creds .exp { color: var(--critical-text, #b42f2f); }
   td.creds .soon { color: var(--serious-text, #a8461e); font-weight: 600; }
-  td.recent { min-width: 240px; max-width: 360px; font-size: 12px; }
+  td.recent { min-width: 180px; max-width: 320px; font-size: 12px; }
   td.recent .who { color: var(--ink); }
   td.recent .meta { color: var(--muted); }
-  td.name { min-width: 160px; }
+  td.name { min-width: 150px; max-width: 260px; }
   td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
   tr:last-child td { border-bottom: 0; }
   .disabled-owner { color: var(--critical-text); }
@@ -184,6 +196,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: 4px; }
   .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); white-space: nowrap; }
   .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--critical); }
+  td.name .typepill { white-space: normal; margin-top: 2px; }
   .typepill { font-size: 12px; color: var(--ink-2); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
   .typepill::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--series-1); }
   .typepill.ent::before { background: var(--series-2); }
@@ -236,7 +249,7 @@
   /* Privilege + purpose cells */
   .lvl { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
   .lvl::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
-  td.priv { min-width: 230px; max-width: 360px; }
+  td.priv { min-width: 200px; max-width: 340px; }
   td.priv .over { font-size: 12px; }
   td.priv .over.yes { color: var(--critical-text); font-weight: 600; }
   td.priv .over.maybe { color: var(--serious-text, #a8461e); font-weight: 600; }
@@ -248,7 +261,7 @@
   ul.perms li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; transform: translateY(-1px); }
   ul.perms .res, ul.perms .note { color: var(--muted); }
   ul.plain { margin: 0; padding-left: 16px; }
-  td.purpose { min-width: 160px; max-width: 260px; }
+  td.purpose { min-width: 130px; max-width: 240px; }
   .chip.p::before { display: none; }
   .chip.p { background: var(--accent-wash); border-color: transparent; }
   .hidden { display: none !important; }
@@ -354,6 +367,7 @@
           <p class="card-sub" id="tblSub" style="margin:0"></p>
         </div>
         <div class="actions">
+          <details class="cols" id="colsMenu"><summary>Columns</summary><div class="facet-pop" id="colsPop" role="group" aria-label="Show or hide columns"></div></details>
           <button type="button" id="btnExport">Export these rows</button>
         </div>
       </div>
@@ -619,6 +633,7 @@
     $('fCopilot').disabled = nCop === 0;
     if (!nCop) $('fCopilot').checked = false;
     renderBanners();
+    renderColumnsMenu();
     render();
   }
 
@@ -826,7 +841,7 @@
 
     const W = Math.max(280, el.clientWidth), padT = 18;
     const rotate = (W - 44) / BUCKETS.length < 56;   // rotate x labels on narrow screens
-    const padL = rotate ? 52 : 40, padB = rotate ? 70 : 40, H = 200 + padB + padT;
+    const padL = rotate ? 52 : 40, padB = rotate ? 70 : 40, H = Math.round(Math.min(360, Math.max(200, W * 0.3))) + padB + padT;
     const plotW = W - padL - 4, plotH = H - padB - padT;
     const max = niceMax(Math.max(1, ...Object.values(counts)));
     const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img',
@@ -1036,23 +1051,36 @@
 
   // --------------------------------------------------------------- table ---
   const COLS = [
-    { key: 'type',     label: 'Type',        get: r => r.type },
     { key: 'name',     label: 'Name',        get: r => r.name.toLowerCase() },
     { key: 'risk',     label: 'Findings',    get: r => flags(r).length },
     { key: 'priv',     label: 'API permissions', when: () => META.hasPerms,
       get: r => (r.risk ? LEVEL_RANK[r.risk] * 10 + 1 : 0) + ({ Yes: 3, Possibly: 2, No: 1 }[r.over] || 0) / 10 + (r.appPerms.length + r.delPerms.length) / 1e4 },
     { key: 'purpose',  label: 'Purpose', when: () => META.hasPerms, get: r => r.purposes.join(', ').toLowerCase() || '~' },
     { key: 'last',     label: 'Last sign-in', get: r => r.last ? r.last.getTime() : -1 },
-    { key: 'days',     label: 'Days',        get: r => r.days ?? Infinity },
-    { key: 'method',   label: 'Method',      get: r => r.method },
-    { key: 'created',  label: 'Created',     get: r => r.created ? r.created.getTime() : -1 },
     { key: 'owners',   label: 'Owners',      get: r => r.ownerCount },
-    { key: 'creds',    label: 'Credentials (next expiry)', get: r => r.credCount ? (r.credStatus === 'All expired' ? -1e9 : r.nextExpiryDays ?? 1e9) : 2e9 },
+    { key: 'creds',    label: 'Credentials', get: r => r.credCount ? (r.credStatus === 'All expired' ? -1e9 : r.nextExpiryDays ?? 1e9) : 2e9 },
     { key: 'recent',   label: 'Recent users', when: () => META.hasRecent, get: r => r.recent.length && r.recent[0].when ? r.recent[0].when.getTime() : -1 },
-    { key: 'appId',    label: 'App ID',      get: r => r.appId },
   ];
+  // Columns the viewer can hide (remembered in this browser)
+  const OPTIONAL = ['risk', 'priv', 'purpose', 'last', 'owners', 'creds', 'recent'];
+  const HIDE_KEY = 'entra-app-dashboard:hidden-columns';
+  let HIDDEN = new Set();
+  try { HIDDEN = new Set(JSON.parse(localStorage.getItem(HIDE_KEY) || '[]')); } catch (_) { /* storage unavailable */ }
+  function setHidden(k, hide) {
+    if (hide) HIDDEN.add(k); else HIDDEN.delete(k);
+    try { localStorage.setItem(HIDE_KEY, JSON.stringify([...HIDDEN])); } catch (_) { /* storage unavailable */ }
+    renderTable(lastList); renderColumnsMenu();
+  }
+  function renderColumnsMenu() {
+    const pop = $('colsPop'); pop.replaceChildren();
+    COLS.filter(c => OPTIONAL.includes(c.key) && (!c.when || c.when())).forEach(c => {
+      const lab = el('label', 'opt'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = !HIDDEN.has(c.key);
+      cb.addEventListener('change', () => setHidden(c.key, !cb.checked));
+      lab.append(cb, el('span', 'txt', c.label)); pop.append(lab);
+    });
+  }
   const FLAG_LABEL = { never: 'Never signed in', noOwners: 'No owners', disabled: 'Disabled owner', stale: null, credExpired: 'Expired credential', credExpiring: 'Credential expiring soon', privHigh: 'High-impact permissions', overPriv: 'Over-privileged' };
-  const visibleCols = () => COLS.filter(c => !c.when || c.when());
+  const visibleCols = () => COLS.filter(c => (!c.when || c.when()) && !HIDDEN.has(c.key));
 
   function renderTable(rows) {
     const head = $('thead'); head.replaceChildren();
@@ -1066,7 +1094,8 @@
       th.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
       head.append(th);
     });
-    const col = visibleCols().find(c => c.key === sort.key) || COLS[2];
+    const col = visibleCols().find(c => c.key === sort.key) || COLS[0];
+    const vis = new Set(visibleCols().map(c => c.key));
     const sorted = [...rows].sort((a, b) => {
       const x = col.get(a), y = col.get(b);
       const c = x < y ? -1 : x > y ? 1 : 0;
@@ -1077,55 +1106,62 @@
     sorted.slice(0, pageSize).forEach(r => {
       const tr = document.createElement('tr');
       const td = (cls) => { const d = document.createElement('td'); if (cls) d.className = cls; tr.append(d); return d; };
-      const tType = td(); const pill = document.createElement('span');
-      pill.className = 'typepill' + (r.type === 'EnterpriseApp' ? ' ent' : '');
-      pill.textContent = r.type === 'EnterpriseApp' ? 'Enterprise' : 'App reg';
-      tType.append(pill);
-      if (r.type === 'EnterpriseApp' && r.enabled === false) { const s = document.createElement('div'); s.className = 'muted'; s.textContent = 'sign-in disabled'; tType.append(s); }
-      const tName = td('name'); tName.textContent = r.name;
-      if (r.spType && r.spType !== 'Application') { const s = document.createElement('div'); s.className = 'muted'; s.textContent = r.spType; tName.append(s); }
-      if (r.copilot) { const s = document.createElement('div'); s.className = 'muted'; s.textContent = 'Copilot Studio agent'; if (r.copilotSignal) s.title = r.copilotSignal; tName.append(s); }
-      const tF = td(); const chips = document.createElement('div'); chips.className = 'chips';
-      flags(r).forEach(f => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = FLAG_LABEL[f] || staleLabel(); chips.append(c); });
-      tF.append(chips);
-      if (META.hasPerms) { privCell(td('priv'), r); purposeCell(td('purpose'), r); }
-      const tL = td('nowrap'); tL.textContent = r.last ? fmtDate(r.last) : (r.signInAvail ? 'Never' : 'n/a'); if (!r.last) tL.classList.add('muted');
-      td('num').textContent = r.days == null ? '' : fmtInt.format(r.days);
-      td().textContent = r.method;
-      td('nowrap').textContent = fmtDate(r.created);
-      const tO = td('owners');
-      if (!r.owners.length) { tO.textContent = 'None'; tO.classList.add('muted'); }
-      r.owners.slice(0, 5).forEach(o => {
-        const d = document.createElement('div');
-        if (/\[disabled\]$/.test(o)) { d.className = 'disabled-owner'; d.textContent = o.replace(/\s*\[disabled\]$/, '') + ' (disabled)'; }
-        else d.textContent = o;
-        tO.append(d);
-      });
-      if (r.owners.length > 5) { const d = document.createElement('div'); d.className = 'muted'; d.textContent = `+${r.owners.length - 5} more`; tO.append(d); }
-      const tC = td('creds');
-      if (!META.hasCreds) { tC.textContent = 'n/a'; tC.classList.add('muted'); }
-      else if (!r.credCount) { tC.textContent = 'None'; tC.classList.add('muted'); }
-      else {
-        const head = document.createElement('div');
-        head.className = r.credStatus === 'All expired' ? 'exp' : r.credStatus === 'Expiring soon' ? 'soon' : '';
-        head.textContent = r.credStatus === 'All expired' ? 'All expired'
-          : r.nextExpiry ? `Next: ${fmtDate(r.nextExpiry)}${r.nextExpiryDays != null ? ` (${r.nextExpiryDays} days)` : ''}` : 'No expiry date';
-        tC.append(head);
-        r.creds.slice(0, 4).forEach(c => { const d = document.createElement('div'); d.className = /\[expired\]$/.test(c) ? 'exp' : 'muted'; d.textContent = c.replace(/\s*\[expired\]$/, ' (expired)'); tC.append(d); });
-        if (r.creds.length > 4) { const d = document.createElement('div'); d.className = 'muted'; d.textContent = `+${r.creds.length - 4} more`; tC.append(d); }
+      // Name, with the type, created date and app ID underneath
+      const tName = td('name'); tName.append(el('div', 'nm', r.name));
+      const tp = el('div', 'typepill' + (r.type === 'EnterpriseApp' ? ' ent' : ''), r.type === 'EnterpriseApp' ? 'Enterprise app' : 'App registration');
+      if (r.type === 'EnterpriseApp' && r.enabled === false) tp.append(document.createTextNode(' · sign-in disabled'));
+      tName.append(tp);
+      if (r.spType && r.spType !== 'Application') tName.append(el('div', 'muted', r.spType));
+      if (r.copilot) { const s = el('div', 'muted', 'Copilot Studio agent'); if (r.copilotSignal) s.title = r.copilotSignal; tName.append(s); }
+      if (r.created) tName.append(el('div', 'muted small', `Created ${fmtDate(r.created)}`));
+      if (r.appId) { const a = el('div', 'appid', r.appId); a.title = 'Application (client) ID'; tName.append(a); }
+      if (vis.has('risk')) {
+        const tF = td('findings'); const chips = el('div', 'chips');
+        flags(r).forEach(f => chips.append(el('span', 'chip', FLAG_LABEL[f] || staleLabel())));
+        if (!chips.childElementCount) { tF.textContent = 'None'; tF.classList.add('muted'); } else tF.append(chips);
       }
-      const tR = META.hasRecent ? td('recent') : null;
-      if (!tR) { /* column hidden */ }
-      else if (!r.recent.length) { tR.textContent = r.recentStatus || 'None'; tR.classList.add('muted'); }
-      else r.recent.forEach(u => {
-        const d = document.createElement('div');
-        const w = document.createElement('span'); w.className = 'who'; w.textContent = u.who.replace(/\s*<[^>]*>$/, '');
-        w.title = u.who;
-        const m = document.createElement('span'); m.className = 'meta';
-        m.textContent = ` · ${u.when ? fmtDate(u.when) : ''}${u.type ? ' · ' + u.type : ''}${u.auth ? ' · ' + u.auth : ''}`;
-        d.append(w, m); tR.append(d);
-      });
-      td('mono').textContent = r.appId;
+      if (vis.has('priv')) privCell(td('priv'), r);
+      if (vis.has('purpose')) purposeCell(td('purpose'), r);
+      if (vis.has('last')) {
+        // Date, then how long ago and how (delegated / app-only, client / resource)
+        const tL = td('last');
+        tL.append(el('div', 'nowrap', r.last ? fmtDate(r.last) : (r.signInAvail ? 'Never' : 'n/a')));
+        if (!r.last) tL.classList.add('muted');
+        if (r.days != null) tL.append(el('div', 'muted small', `${fmtInt.format(r.days)} day${r.days === 1 ? '' : 's'} ago`));
+        if (r.method) tL.append(el('div', 'muted small', r.method));
+      }
+      if (vis.has('owners')) {
+        const tO = td('owners');
+        if (!r.owners.length) { tO.textContent = 'None'; tO.classList.add('muted'); }
+        r.owners.slice(0, 5).forEach(o => {
+          const dis = /\[disabled\]$/.test(o), full = o.replace(/\s*\[disabled\]$/, '');
+          const d = el('div', dis ? 'disabled-owner' : null, full.replace(/\s*<[^>]*>$/, '') + (dis ? ' (disabled)' : ''));
+          d.title = full; tO.append(d);
+        });
+        if (r.owners.length > 5) tO.append(el('div', 'muted', `+${r.owners.length - 5} more`));
+      }
+      if (vis.has('creds')) {
+        const tC = td('creds');
+        if (!META.hasCreds) { tC.textContent = 'n/a'; tC.classList.add('muted'); }
+        else if (!r.credCount) { tC.textContent = 'None'; tC.classList.add('muted'); }
+        else {
+          tC.append(el('div', r.credStatus === 'All expired' ? 'exp' : r.credStatus === 'Expiring soon' ? 'soon' : '',
+            r.credStatus === 'All expired' ? 'All expired'
+              : r.nextExpiry ? `Next: ${fmtDate(r.nextExpiry)}${r.nextExpiryDays != null ? ` (${r.nextExpiryDays} days)` : ''}` : 'No expiry date'));
+          r.creds.slice(0, 4).forEach(c => tC.append(el('div', /\[expired\]$/.test(c) ? 'exp' : 'muted', c.replace(/\s*\[expired\]$/, ' (expired)'))));
+          if (r.creds.length > 4) tC.append(el('div', 'muted', `+${r.creds.length - 4} more`));
+        }
+      }
+      if (vis.has('recent')) {
+        const tR = td('recent');
+        if (!r.recent.length) { tR.textContent = r.recentStatus || 'None'; tR.classList.add('muted'); }
+        else r.recent.forEach(u => {
+          const d = el('div');
+          const w = el('span', 'who', u.who.replace(/\s*<[^>]*>$/, '')); w.title = u.who;
+          d.append(w, el('span', 'meta', ` · ${u.when ? fmtDate(u.when) : ''}${u.type ? ' · ' + u.type : ''}${u.auth ? ' · ' + u.auth : ''}`));
+          tR.append(d);
+        });
+      }
       frag.append(tr);
     });
     if (!sorted.length) {
@@ -1476,6 +1512,7 @@
   $('btnExport').addEventListener('click', exportRows);
   ['fStale', 'fDisabledSp', 'fCopilot'].forEach(id => $(id).addEventListener('change', render));
   // close an open dropdown on an outside click or Escape
+  document.addEventListener('click', e => { const cm = $('colsMenu'); if (cm.open && !e.target.closest('#colsMenu')) cm.open = false; });
   document.addEventListener('click', e => { if (openFacet && !e.target.closest('details.facet')) { openFacet = null; render(); } });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && openFacet) { const k = openFacet; openFacet = null; render(); const s = $('facets').querySelector(`summary[data-f="${k}"]`); if (s) s.focus(); }

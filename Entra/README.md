@@ -88,7 +88,8 @@ of its own values (with the unselected ones dimmed) so you can add more. Active 
 chips you can remove one at a time, or **Clear all**. The search box also matches permission names.
 
 Tick **Hide Copilot Studio / PVA apps** to filter those agents out of every chart and the table.
-Use **Export these rows** to save the filtered list as CSV. CSVs from older versions of the script
+Use **Columns** to hide table columns you don't need (remembered in your browser) and
+**Export these rows** to save the filtered list as CSV. CSVs from older versions of the script
 still load; the permission views are hidden until the script is re-run.
 
 ---

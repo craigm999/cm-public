@@ -38,11 +38,11 @@
   html, body { height: 100%; }
   body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
   header.top { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 16px; }
-  .bar { max-width: 1320px; margin: 0 auto; display: flex; align-items: center; gap: 16px; min-height: 52px; flex-wrap: wrap; }
+  .bar { max-width: none; margin: 0; padding-inline: clamp(0px, 2vw, 16px); display: flex; align-items: center; gap: 16px; min-height: 52px; flex-wrap: wrap; }
   .brand { font-weight: 600; font-size: 16px; margin-right: auto; }
   .user { color: var(--ink-2); font-size: 13px; }
   .user a { color: inherit; }
-  nav.tabs { max-width: 1320px; margin: 0 auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+  nav.tabs { max-width: none; margin: 0; padding-inline: clamp(0px, 2vw, 16px); display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
   nav.tabs button { font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-2); padding: 10px 12px; cursor: pointer; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
   nav.tabs button:hover { color: var(--ink); }
   nav.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }

@@ -42,7 +42,7 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .wrap { max-width: 1320px; margin: 0 auto; padding: 24px 16px 48px; }
+  .wrap { max-width: none; margin: 0; padding: 24px clamp(16px, 2vw, 32px) 48px; }
   header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
   h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
   .sub { color: var(--ink-2); margin: 0; }

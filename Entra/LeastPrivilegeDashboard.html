@@ -48,7 +48,7 @@
 
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .wrap { max-width: 1320px; margin: 0 auto; padding: 24px 16px 48px; }
+  .wrap { max-width: none; margin: 0; padding: 24px clamp(16px, 2vw, 32px) 48px; }
   header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
   h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
   .sub { color: var(--ink-2); margin: 0; }
@@ -546,7 +546,7 @@
     const stepOf = (n) => Math.min(5, Math.floor(Math.sqrt(n / max) * 6 - 1e-9));
     const avail = Math.max(300, host.clientWidth);
     const labelW = Math.min(190, avail * 0.36);
-    const cell = Math.max(34, Math.min(64, Math.floor((avail - labelW - 90) / colsSet.length)));
+    const cell = Math.max(34, Math.min(64, Math.floor((avail - labelW - 96) / colsSet.length)));
     const headH = 130;
     const W = labelW + colsSet.length * cell + 96, H = headH + rowsSet.length * cell + 4;
     const svg = svgEl('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Role used versus role needed heatmap' });

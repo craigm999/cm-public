@@ -38,7 +38,7 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .wrap { max-width: 1320px; margin: 0 auto; padding: 24px 16px 48px; }
+  .wrap { max-width: none; margin: 0; padding: 24px clamp(16px, 2vw, 32px) 48px; }
   header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
   h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
   .sub { color: var(--ink-2); margin: 0; }
@@ -106,8 +106,8 @@
   th .arrow { color: var(--muted); margin-left: 4px; }
   td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   td.nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  td.res { min-width: 200px; max-width: 320px; overflow-wrap: anywhere; }
-  td.wide { min-width: 160px; max-width: 280px; overflow-wrap: anywhere; }
+  td.res { min-width: 170px; max-width: 320px; overflow-wrap: anywhere; }
+  td.wide { min-width: 130px; max-width: 280px; overflow-wrap: anywhere; }
   .muted { color: var(--muted); }
   .small { font-size: 12px; }
   .ct { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 500; }
@@ -122,6 +122,7 @@
   details.data { margin-top: 10px; font-size: 13px; color: var(--ink-2); }
   details.data summary { cursor: pointer; }
   details.data .table-scroll { margin-top: 8px; max-height: 300px; }
+  details.data th { white-space: normal; min-width: 64px; }
   footer { margin-top: 24px; color: var(--muted); font-size: 12px; }
   footer p { margin: 4px 0; }
   @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
