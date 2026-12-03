@@ -78,14 +78,24 @@ The dashboard highlights:
 - **API permissions** column – risk level and over-privilege verdict; expand it for every permission
   (coloured by risk), the findings and the recommendation
 
-**Filters** are multi-select: open any dropdown (Type, Findings, Last sign-in, Permission risk,
-Over-privileged, Purpose, Permission type, Permission, Ownership, Credentials, Publisher) and tick
-as many values as you like. Values within a filter are combined with OR (Findings can switch to
-*All*, for apps with every selected finding); different filters are combined with AND. The
-Permission filter has a search box, e.g. type `Mail` to find every app holding a mail permission.
-Clicking tiles, chart bars and segments toggles the same filters, and each chart keeps showing all
-of its own values (with the unselected ones dimmed) so you can add more. Active filters show as
-chips you can remove one at a time, or **Clear all**. The search box also matches permission names.
+**Filters** work like the method chips in the authentication methods report. Open any dropdown
+(Type, Findings, Last sign-in, Permission risk, Over-privileged, Purpose, Permission type,
+Permission, Ownership, Credentials, Publisher) and click a value to cycle it through
+**include ✓** → **exclude ✕** → off:
+
+- **OR**: several included values in one filter show apps matching any of them.
+- **AND**: for filters where an app can have several values (Findings, Purpose, Permission type,
+  Permission) switch the dropdown to **All (AND)** to show only apps matching every included value,
+  e.g. Purpose *SAML SSO* AND *Provisioning (SCIM)*.
+- **NOT**: excluded values hide apps that match them, e.g. Purpose *SAML SSO* but not
+  *Provisioning (SCIM)*, or Permission risk not *None*.
+- Different filters are always combined with AND.
+
+The chips under the filters spell out the result (e.g. *Purpose: SAML SSO* AND *Purpose: not
+Provisioning (SCIM)*); remove them one at a time or **Clear all**. Clicking chart bars and segments
+cycles the same way (excluded parts are faded); tiles switch a finding on or off. The Permission
+filter has a search box (type `Mail` to find every mail permission), and the main search box also
+matches permission names.
 
 Tick **Hide Copilot Studio / PVA apps** to filter those agents out of every chart and the table.
 Use **Columns** to hide table columns you don't need (remembered in your browser) and

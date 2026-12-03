@@ -225,11 +225,21 @@
   details.facet.on > summary { border-color: var(--series-1); background: var(--accent-wash); }
   .badge { background: var(--series-1); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 6px; font-weight: 600; line-height: 17px; }
   .facet-pop { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max-content; min-width: 250px; max-width: min(380px, calc(100vw - 32px)); max-height: 380px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 8px; }
-  .facet-pop label.opt { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 6px; font-size: 13px; color: var(--ink); cursor: pointer; }
-  .facet-pop label.opt:hover { background: var(--surface-2); }
-  .facet-pop label.opt.zero { color: var(--muted); }
-  .facet-pop label.opt .txt { min-width: 0; overflow-wrap: anywhere; }
-  .facet-pop label.opt .txt small { color: var(--muted); display: block; font-size: 11px; }
+  .facet-pop .opt { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 6px; font-size: 13px; color: var(--ink); cursor: pointer; width: 100%; text-align: left; border: 0; background: transparent; }
+  .facet-pop .opt:hover { background: var(--surface-2); }
+  .facet-pop .opt.zero { color: var(--muted); }
+  .facet-pop .opt .txt { min-width: 0; overflow-wrap: anywhere; }
+  .facet-pop .opt .txt small { color: var(--muted); display: block; font-size: 11px; }
+  .facet-pop .tri { width: 16px; height: 16px; border: 1.5px solid var(--axis); border-radius: 4px; display: grid; place-items: center; font-size: 11px; font-weight: 700; line-height: 1; }
+  .facet-pop .opt[data-state="in"] .tri { background: var(--good); border-color: var(--good); color: #fff; }
+  .facet-pop .opt[data-state="out"] .tri { background: var(--critical); border-color: var(--critical); color: #fff; }
+  .facet-pop .opt[data-state="out"] .txt { text-decoration: line-through; text-decoration-color: var(--critical); }
+  .facet-pop .opt[data-state="in"] { background: rgba(12,163,12,0.08); }
+  .facet-pop .opt[data-state="out"] { background: rgba(208,59,59,0.08); }
+  .focus-chip.out { border-color: var(--critical); background: rgba(208,59,59,0.10); }
+  .active-bar .conj { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .hit.out .mark { opacity: 0.18; }
+  .seg > div.out { opacity: 0.18; background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(0,0,0,.25) 4px 6px) !important; }
   .facet-pop .n { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
   .facet-pop .sw { width: 10px; height: 10px; border-radius: 2px; }
   .facet-pop .tools { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: space-between; align-items: center; padding: 2px 6px 8px; font-size: 12px; color: var(--ink-2); border-bottom: 1px solid var(--grid); margin-bottom: 4px; }
@@ -462,8 +472,11 @@
 
   let ALL = [];          // parsed rows
   let META = {};         // report info
-  let SEL = {};          // multi-select filters: facet key -> Set of values (OR within a facet, AND across facets)
-  let findMode = 'any';  // findings facet: match any or all selected findings
+  // Filters: facet key -> Map(value -> 'in' | 'out'). 'in' values match any (OR) or, for facets
+  // where an app can have several values, all (AND) per MODE; 'out' values exclude (NOT).
+  // Different facets are combined with AND.
+  let SEL = {};
+  let MODE = {};         // facet key -> 'any' | 'all' (how 'in' values combine)
   let openFacet = null;  // facet whose dropdown is open
   let permQuery = '';    // search text in the Permission dropdown
   let sort = { key: 'risk', dir: -1 };
@@ -623,7 +636,7 @@
       r.permNames = [...new Set([...r.appPerms, ...r.delPerms].map(x => x.id))];
       r.permKinds = permKinds(r);
     });
-    SEL = {}; findMode = 'any'; openFacet = null; permQuery = '';
+    SEL = {}; MODE = {}; openFacet = null; permQuery = '';
     $('drop').classList.add('hidden');
     $('dash').classList.remove('hidden');
     const when = reportDate ? `report generated ${fmtDate(reportDate)}` : 'report date unknown';
@@ -701,7 +714,7 @@
   const FACETS = [
     { key: 'type', label: 'Type', when: () => true,
       options: () => TYPES, test: (r, v) => r.type === v },
-    { key: 'finding', label: 'Findings', when: () => true,
+    { key: 'finding', label: 'Findings', when: () => true, multi: true,
       options: () => findingDefs(), test: (r, v) => flags(r).includes(v) },
     { key: 'recency', label: 'Last sign-in', when: () => true,
       options: () => BUCKETS, test: (r, v) => bucketOf(r) === v },
@@ -709,12 +722,12 @@
       options: () => LEVELS, test: (r, v) => r.risk === v },
     { key: 'over', label: 'Over-privileged', when: () => META.hasPerms,
       options: () => OVER, test: (r, v) => r.over === v },
-    { key: 'purpose', label: 'Purpose', when: () => META.hasPerms,
+    { key: 'purpose', label: 'Purpose', when: () => META.hasPerms, multi: true,
       options: (base) => [...countBy(base, r => r.purposes).entries()].sort((a, b) => b[1] - a[1]).map(([k]) => ({ key: k, label: k })),
       test: (r, v) => r.purposes.includes(v) },
-    { key: 'permkind', label: 'Permission type', when: () => META.hasPerms,
+    { key: 'permkind', label: 'Permission type', when: () => META.hasPerms, multi: true,
       options: () => PERMKINDS, test: (r, v) => r.permKinds.includes(v) },
-    { key: 'perm', label: 'Permission', when: () => META.hasPerms, search: true,
+    { key: 'perm', label: 'Permission', when: () => META.hasPerms, search: true, multi: true,
       options: (base) => {
         const lv = new Map(); base.forEach(r => [...r.appPerms, ...r.delPerms].forEach(p => { if ((LEVEL_RANK[p.level] ?? 0) >= (LEVEL_RANK[lv.get(p.id)] ?? -1)) lv.set(p.id, p.level); }));
         return [...countBy(base, r => r.permNames).entries()].sort((a, b) => (LEVEL_RANK[lv.get(b[0])] - LEVEL_RANK[lv.get(a[0])]) || b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -730,14 +743,20 @@
       options: () => PUBLISHERS, test: (r, v) => r.publisher === v },
   ];
   const FACET = Object.fromEntries(FACETS.map(f => [f.key, f]));
-  const selOf = (k) => SEL[k] || (SEL[k] = new Set());
-  const isSel = (k, v) => !!(SEL[k] && SEL[k].has(v));
+  const stateOf = (k, v) => (SEL[k] && SEL[k].get(v)) || '';
+  const isSel = (k, v) => stateOf(k, v) === 'in';
+  const isOut = (k, v) => stateOf(k, v) === 'out';
   const anySel = (k) => !!(SEL[k] && SEL[k].size && FACET[k].when());
+  const modeOf = (k) => (FACET[k].multi && MODE[k] === 'all') ? 'all' : 'any';
+  const ins = (k) => SEL[k] ? [...SEL[k]].filter(([, st]) => st === 'in').map(([v]) => v) : [];
+  const outs = (k) => SEL[k] ? [...SEL[k]].filter(([, st]) => st === 'out').map(([v]) => v) : [];
   function matchFacet(f, r) {
-    const s = SEL[f.key];
-    if (!s || !s.size) return true;
-    const vals = [...s];
-    return f.key === 'finding' && findMode === 'all' ? vals.every(v => f.test(r, v)) : vals.some(v => f.test(r, v));
+    if (!SEL[f.key] || !SEL[f.key].size) return true;
+    if (outs(f.key).some(v => f.test(r, v))) return false;          // NOT
+    const inc = ins(f.key);
+    if (!inc.length) return true;
+    return modeOf(f.key) === 'all' ? inc.every(v => f.test(r, v))    // AND
+                                   : inc.some(v => f.test(r, v));    // OR
   }
   // Rows matching every active filter, optionally ignoring one facet (so a chart can show
   // all of its own values while respecting the other filters).
@@ -745,13 +764,20 @@
     const fs = FACETS.filter(f => f.key !== except && f.when() && SEL[f.key] && SEL[f.key].size);
     return fs.length ? rows.filter(r => fs.every(f => matchFacet(f, r))) : rows;
   }
-  function toggle(k, v) {
-    const s = selOf(k);
-    if (s.has(v)) s.delete(v); else s.add(v);
+  function setState(k, v, st) {
+    const m = SEL[k] || (SEL[k] = new Map());
+    if (st) m.set(v, st); else m.delete(v);
+    if (!m.size) { delete SEL[k]; delete MODE[k]; }
     render();
   }
-  function clearFacet(k) { delete SEL[k]; if (k === 'finding') findMode = 'any'; render(); }
-  function clearAll() { SEL = {}; findMode = 'any'; render(); }
+  // Dropdowns and charts: off -> include -> exclude -> off (as in the authentication methods report)
+  const nextState = (k, v) => ({ '': 'in', in: 'out', out: '' })[stateOf(k, v)];
+  function cycle(k, v) { setState(k, v, nextState(k, v)); }
+  // Tiles: include or off
+  function toggle(k, v) { setState(k, v, isSel(k, v) ? '' : 'in'); }
+  const clickHint = (k, v) => ({ '': 'click to filter', in: 'click again to exclude', out: 'click to clear' })[stateOf(k, v)];
+  function clearFacet(k) { delete SEL[k]; delete MODE[k]; render(); }
+  function clearAll() { SEL = {}; MODE = {}; render(); }
   const activeCount = () => FACETS.filter(f => anySel(f.key)).reduce((n, f) => n + SEL[f.key].size, 0);
   function optionLabel(k, v) {
     const o = FACET[k].options(ALL).find(o => o.key === v);
@@ -857,8 +883,8 @@
       const c = counts[b.key], x = padL + band * i + (band - bw) / 2;
       const h = c ? Math.max(2, plotH * c / max) : 0, y = padT + plotH - h;
       const color = flagged(b) ? 'var(--serious)' : 'var(--series-1)';
-      const g = svgEl('g', { class: 'hit' + (anySel('recency') && !isSel('recency', b.key) ? ' dim' : ''),
-        'aria-label': `${b.label}: ${c} apps`, 'aria-pressed': String(isSel('recency', b.key)) }, svg);
+      const g = svgEl('g', { class: 'hit' + (anySel('recency') && !isSel('recency', b.key) ? ' dim' : '') + (isOut('recency', b.key) ? ' out' : ''),
+        'aria-label': `${b.label}: ${c} apps${isOut('recency', b.key) ? ' (excluded)' : ''}`, 'aria-pressed': String(isSel('recency', b.key)) }, svg);
       svgEl('rect', { x: padL + band * i, y: padT, width: band, height: plotH, fill: 'transparent' }, g);
       if (h) svgEl('path', { d: vBar(x, y, bw, h), fill: color, class: 'mark' }, g);
       const vt = svgEl('text', { x: x + bw / 2, y: y - 6, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, g);
@@ -868,10 +894,10 @@
       if (band < 74) lt.setAttribute('font-size', 10);
       if (rotate) { lt.setAttribute('transform', `rotate(-35 ${padL + band * i + band / 2} ${H - padB + 18})`); lt.setAttribute('text-anchor', 'end'); }
       const pct = rows.length ? Math.round(c / rows.length * 100) : 0;
-      const tipFn = (e) => showTip(e, `${fmtInt.format(c)} apps`, `Last sign-in ${b.key === 'never' ? 'never' : b.label}`, color, `${pct}% of apps in view · click to ${isSel('recency', b.key) ? 'remove filter' : 'filter'}`);
+      const tipFn = (e) => showTip(e, `${fmtInt.format(c)} apps`, `Last sign-in ${b.key === 'never' ? 'never' : b.label}`, color, `${pct}% of apps in view · ${clickHint('recency', b.key)}`);
       g.addEventListener('pointermove', tipFn); g.addEventListener('focus', tipFn);
       g.addEventListener('pointerleave', hideTip); g.addEventListener('blur', hideTip);
-      hitKeys(g, () => toggle('recency', b.key));
+      hitKeys(g, () => cycle('recency', b.key));
     });
     el.replaceChildren(svg);
     dataTable($('tbRecency'), ['Last sign-in', 'Apps'], BUCKETS.map(b => [b.label, fmtInt.format(counts[b.key])]));
@@ -880,7 +906,7 @@
   // ------------------------------------------------------ findings chart ---
   function renderFindings(rows) {
     const el = $('chFindings');
-    const types = TYPES.filter(t => !anySel('type') || isSel('type', t.key));
+    const types = TYPES.filter(t => !isOut('type', t.key) && (!ins('type').length || isSel('type', t.key)));
     const data = findingDefs().map(f => ({
       ...f,
       vals: types.map(t => rows.filter(r => r.type === t.key && flags(r).includes(f.key)).length)
@@ -902,17 +928,17 @@
       lt.textContent = d.label;
       d.vals.forEach((v, ti) => {
         const t = types[ti], y = gy + ti * (barH + gap), w = v ? Math.max(2, plotW * v / max) : 0;
-        const g = svgEl('g', { class: 'hit' + (anySel('finding') && !isSel('finding', d.key) ? ' dim' : ''),
-          'aria-label': `${d.label}, ${t.label}: ${v}`, 'aria-pressed': String(isSel('finding', d.key)) }, svg);
+        const g = svgEl('g', { class: 'hit' + (anySel('finding') && !isSel('finding', d.key) ? ' dim' : '') + (isOut('finding', d.key) ? ' out' : ''),
+          'aria-label': `${d.label}, ${t.label}: ${v}${isOut('finding', d.key) ? ' (excluded)' : ''}`, 'aria-pressed': String(isSel('finding', d.key)) }, svg);
         svgEl('rect', { x: labelW, y: y - 1, width: W - labelW, height: barH + 2, fill: 'transparent' }, g);
         if (w) svgEl('path', { d: hBar(labelW + 1, y, w, barH), fill: t.color, class: 'mark' }, g);
         const vt = svgEl('text', { x: labelW + 1 + w + 6, y: y + barH / 2 + 4, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, g);
         vt.textContent = fmtInt.format(v);
         const total = rows.filter(r => r.type === t.key).length;
-        const tipFn = (e) => showTip(e, `${fmtInt.format(v)} of ${fmtInt.format(total)}`, `${t.label} · ${d.label}`, t.color, `click to ${isSel('finding', d.key) ? 'remove filter' : 'filter by this finding'}`);
+        const tipFn = (e) => showTip(e, `${fmtInt.format(v)} of ${fmtInt.format(total)}`, `${t.label} · ${d.label}`, t.color, clickHint('finding', d.key));
         g.addEventListener('pointermove', tipFn); g.addEventListener('focus', tipFn);
         g.addEventListener('pointerleave', hideTip); g.addEventListener('blur', hideTip);
-        hitKeys(g, () => toggle('finding', d.key));
+        hitKeys(g, () => cycle('finding', d.key));
       });
     });
     el.replaceChildren(svg);
@@ -927,18 +953,19 @@
     items.forEach(o => {
       const n = rows.filter(r => FACET[facetKey].test(r, o.key)).length;
       const pct = n / total * 100;
-      const act = () => toggle(facetKey, o.key);
-      const on = isSel(facetKey, o.key);
+      const act = () => cycle(facetKey, o.key);
+      const on = isSel(facetKey, o.key), out = isOut(facetKey, o.key);
       if (n) {
         const d = document.createElement('div');
         d.style.flex = `${n} 1 0`; d.style.background = o.color; d.style.color = o.ink;
         d.tabIndex = 0; d.setAttribute('role', 'button'); d.setAttribute('aria-pressed', String(on));
         d.setAttribute('aria-label', `${o.label}: ${n} apps, ${pct.toFixed(0)}%`);
         if (anySel(facetKey) && !on) d.classList.add('dim');
+        if (out) { d.classList.add('out'); d.setAttribute('aria-label', d.getAttribute('aria-label') + ' (excluded)'); }
         const label = `${Math.round(pct)}%`;
         // only print the share inside when it fits comfortably
         requestAnimationFrame(() => { if (d.clientWidth >= label.length * 8 + 16) d.textContent = label; });
-        const tipFn = (e) => showTip(e, `${fmtInt.format(n)} apps · ${pct.toFixed(1)}%`, o.label, o.color, `click to ${on ? 'remove filter' : 'filter'}`);
+        const tipFn = (e) => showTip(e, `${fmtInt.format(n)} apps · ${pct.toFixed(1)}%`, o.label, o.color, clickHint(facetKey, o.key));
         d.addEventListener('pointermove', tipFn); d.addEventListener('focus', tipFn);
         d.addEventListener('pointerleave', hideTip); d.addEventListener('blur', hideTip);
         d.addEventListener('click', act);
@@ -988,7 +1015,7 @@
     svgEl('line', { x1: labelW, x2: labelW, y1: 0, y2: H - 4, stroke: 'var(--axis)', 'stroke-width': 1 }, svg);
     data.forEach((d, i) => {
       const y = i * (barH + gap), w = Math.max(2, plotW * d.n / max), on = isSel('purpose', d.key);
-      const g = svgEl('g', { class: 'hit' + (anySel('purpose') && !on ? ' dim' : ''), 'aria-label': `${d.key}: ${d.n} apps`, 'aria-pressed': String(on) }, svg);
+      const g = svgEl('g', { class: 'hit' + (anySel('purpose') && !on ? ' dim' : '') + (isOut('purpose', d.key) ? ' out' : ''), 'aria-label': `${d.key}: ${d.n} apps${isOut('purpose', d.key) ? ' (excluded)' : ''}`, 'aria-pressed': String(on) }, svg);
       svgEl('rect', { x: 0, y: y - gap / 2, width: W, height: barH + gap, fill: 'transparent' }, g);
       const lt = svgEl('text', { x: labelW - 10, y: y + barH / 2 + 4, 'text-anchor': 'end', 'font-size': 12, fill: 'var(--ink-2)' }, g);
       lt.textContent = d.key;
@@ -996,10 +1023,10 @@
       const vt = svgEl('text', { x: labelW + 1 + w + 6, y: y + barH / 2 + 4, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, g);
       vt.textContent = fmtInt.format(d.n);
       const pct = rows.length ? Math.round(d.n / rows.length * 100) : 0;
-      const tipFn = (e) => showTip(e, `${fmtInt.format(d.n)} apps`, d.key, 'var(--series-1)', `${pct}% of apps in view · click to ${on ? 'remove filter' : 'filter'}`);
+      const tipFn = (e) => showTip(e, `${fmtInt.format(d.n)} apps`, d.key, 'var(--series-1)', `${pct}% of apps in view · ${clickHint('purpose', d.key)}`);
       g.addEventListener('pointermove', tipFn); g.addEventListener('focus', tipFn);
       g.addEventListener('pointerleave', hideTip); g.addEventListener('blur', hideTip);
-      hitKeys(g, () => toggle('purpose', d.key));
+      hitKeys(g, () => cycle('purpose', d.key));
     });
     if (!data.length) { const t = svgEl('text', { x: 8, y: 16, 'font-size': 12, fill: 'var(--muted)' }, svg); t.textContent = 'No apps in view'; }
     el.replaceChildren(svg);
@@ -1015,11 +1042,11 @@
     const pct = (v) => rows.length ? `${Math.round(v / rows.length * 100)}% of ${fmtInt.format(rows.length)}` : '';
     const allDis = rows.filter(r => r.ownership === 'all').length;
     const keys = findingDefs().map(f => f.key);
-    const heroOn = anySel('finding') && findMode === 'any' && keys.every(k => isSel('finding', k));
+    const heroOn = anySel('finding') && modeOf('finding') === 'any' && !outs('finding').length && keys.every(k => isSel('finding', k));
     const P = META.hasPerms;
     const defs = [
       { hero: true, label: 'Apps needing attention', value: withFlags, meta: `${pct(withFlags)} have at least one finding`, on: heroOn,
-        act: () => { if (heroOn) clearFacet('finding'); else { SEL.finding = new Set(keys); findMode = 'any'; render(); } } },
+        act: () => { if (heroOn) clearFacet('finding'); else { SEL.finding = new Map(keys.map(k => [k, 'in'])); delete MODE.finding; render(); } } },
       { label: 'Never signed in', value: META.signInAvailable ? n('never') : '–', meta: META.signInAvailable ? pct(n('never')) : 'no sign-in data', k: 'never' },
       { label: 'No owners', value: n('noOwners'), meta: pct(n('noOwners')), k: 'noOwners' },
       { label: 'Disabled owner(s)', value: META.hasOwnerStatus ? n('disabled') : '–',
@@ -1253,15 +1280,17 @@
   function facetPop(f, base) {
     const pop = el('div', 'facet-pop'); pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', f.label);
     const rows = filtered(base, f.key);
-    const s = SEL[f.key] || new Set();
+    const s = SEL[f.key] || new Map();
     const tools = el('div', 'tools');
-    tools.append(el('span', null, s.size ? `${s.size} selected` : 'Pick one or more'));
-    if (f.key === 'finding') {
-      const mode = el('span', 'mode'); mode.title = 'Match apps with any of the selected findings, or with all of them';
-      [['any', 'Any'], ['all', 'All']].forEach(([m, l]) => {
-        const b = el('button', null, l); b.type = 'button'; b.setAttribute('aria-pressed', String(findMode === m));
+    const nIn = ins(f.key).length, nOut = outs(f.key).length;
+    tools.append(el('span', null, s.size ? [nIn && `${nIn} included`, nOut && `${nOut} excluded`].filter(Boolean).join(' · ') : 'Click: include ✓ → exclude ✕ → off'));
+    if (f.multi) {
+      const mode = el('span', 'mode');
+      mode.title = 'Included values: show apps matching any of them (OR) or all of them (AND)';
+      [['any', 'Any (OR)'], ['all', 'All (AND)']].forEach(([m, l]) => {
+        const b = el('button', null, l); b.type = 'button'; b.setAttribute('aria-pressed', String(modeOf(f.key) === m));
         b.dataset.f = f.key; b.dataset.role = 'mode-' + m;
-        b.addEventListener('click', () => { findMode = m; render(); });
+        b.addEventListener('click', () => { if (m === 'all') MODE[f.key] = 'all'; else delete MODE[f.key]; render(); });
         mode.append(b);
       });
       tools.append(mode);
@@ -1275,7 +1304,7 @@
       q.addEventListener('input', () => { permQuery = q.value; renderFacets(scoped()); });
       pop.append(q);
       const ql = permQuery.trim().toLowerCase();
-      const chosen = opts.filter(o => s.has(o.key));
+      const chosen = opts.filter(o => s.has(o.key));  // included or excluded
       const rest = opts.filter(o => !s.has(o.key) && (!ql || o.key.toLowerCase().includes(ql)));
       const LIMIT = 60;
       opts = [...chosen, ...rest.slice(0, LIMIT)];
@@ -1284,14 +1313,17 @@
     }
     opts.forEach(o => {
       const n = rows.filter(r => f.test(r, o.key)).length;
-      const lab = el('label', 'opt' + (n ? '' : ' zero'));
-      const cb = el('input'); cb.type = 'checkbox'; cb.checked = s.has(o.key); cb.dataset.f = f.key; cb.dataset.v = o.key;
-      cb.addEventListener('change', () => toggle(f.key, o.key));
+      const st = stateOf(f.key, o.key);
+      const b = el('button', 'opt' + (n ? '' : ' zero')); b.type = 'button';
+      b.dataset.f = f.key; b.dataset.v = o.key; b.dataset.state = st;
+      b.setAttribute('aria-label', `${o.label}: ${st === 'in' ? 'included' : st === 'out' ? 'excluded' : 'not filtered'}. Click to ${st === '' ? 'include' : st === 'in' ? 'exclude' : 'clear'}.`);
+      b.addEventListener('click', () => cycle(f.key, o.key));
+      const mk = el('span', 'tri', st === 'in' ? '✓' : st === 'out' ? '✕' : '');
       const sw = el('span', 'sw'); if (o.color) sw.style.background = o.color;
       const txt = el('span', 'txt', o.label);
       if (o.sub || o.hint) txt.append(el('small', null, o.sub || o.hint));
-      lab.append(cb, sw, txt, el('span', 'n', fmtInt.format(n)));
-      pop.append(lab);
+      b.append(mk, sw, txt, el('span', 'n', fmtInt.format(n)));
+      pop.append(b);
     });
     return pop;
   }
@@ -1300,19 +1332,26 @@
     const n = activeCount();
     bar.append(el('span', null, n ? `${fmtInt.format(list.length)} of ${fmtInt.format(base.length)} apps match` : `${fmtInt.format(base.length)} apps · pick filters above or click a chart`));
     const keys = findingDefs().map(f => f.key);
-    const allFindings = anySel('finding') && findMode === 'any' && keys.every(k => isSel('finding', k));
-    FACETS.filter(f => anySel(f.key)).forEach(f => {
-      if (f.key === 'finding' && allFindings) {
-        const c = el('span', 'focus-chip', 'Findings: any finding');
-        const x = el('button', null, '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove filter Findings: any finding');
-        x.addEventListener('click', () => clearFacet('finding')); c.append(x); bar.append(c); return;
-      }
-      [...SEL[f.key]].forEach(v => {
-        const c = el('span', 'focus-chip');
-        c.append(document.createTextNode(`${f.label}${f.key === 'finding' && findMode === 'all' && SEL.finding.size > 1 ? ' (all)' : ''}: ${optionLabel(f.key, v)}`));
-        const x = el('button', null, '×'); x.type = 'button'; x.setAttribute('aria-label', `Remove filter ${f.label}: ${optionLabel(f.key, v)}`);
-        x.addEventListener('click', () => toggle(f.key, v));
-        c.append(x); bar.append(c);
+    const allFindings = anySel('finding') && modeOf('finding') === 'any' && !outs('finding').length && keys.every(k => isSel('finding', k));
+    const chip = (text, cls, label, onRemove) => {
+      const c = el('span', 'focus-chip' + (cls ? ' ' + cls : ''), text);
+      const x = el('button', null, '×'); x.type = 'button'; x.setAttribute('aria-label', `Remove filter ${label}`);
+      x.addEventListener('click', onRemove); c.append(x); bar.append(c);
+    };
+    FACETS.filter(f => anySel(f.key)).forEach((f, fi) => {
+      if (fi) bar.append(el('span', 'conj', 'and'));
+      if (f.key === 'finding' && allFindings) { chip('Findings: any finding', '', 'Findings: any finding', () => clearFacet('finding')); return; }
+      const inc = ins(f.key), exc = outs(f.key);
+      const joiner = modeOf(f.key) === 'all' ? 'and' : 'or';
+      inc.forEach((v, i) => {
+        if (i) bar.append(el('span', 'conj', joiner));
+        const t = `${f.label}: ${optionLabel(f.key, v)}`;
+        chip(t, '', t, () => setState(f.key, v, ''));
+      });
+      exc.forEach((v, i) => {
+        if (i || inc.length) bar.append(el('span', 'conj', 'and'));
+        const t = `${f.label}: not ${optionLabel(f.key, v)}`;
+        chip(t, 'out', t, () => setState(f.key, v, ''));
       });
     });
     if (n) {
