@@ -1,0 +1,1183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Post-Quantum Readiness</title>
+<!--
+  Dashboard for the CSV produced by Get-PostQuantumReadinessReport.ps1.
+  Fully self-contained: no network requests, the CSV is read locally in the browser.
+-->
+<style>
+  :root {
+    color-scheme: light;
+    --serious-text: #a8461e;
+    --page: #f9f9f7;
+    --surface: #fcfcfb;
+    --surface-2: #f3f2ee;
+    --ink: #0b0b0b;
+    --ink-2: #52514e;
+    --muted: #898781;
+    --grid: #e1e0d9;
+    --axis: #c3c2b7;
+    --border: rgba(11,11,11,0.10);
+    --series-1: #2a78d6;
+    --series-2: #eb6834;
+    --good: #0ca30c;
+    --warning: #fab219;
+    --serious: #ec835a;
+    --neutral-mark: #c3c2b7;
+    --critical: #d03b3b;
+    --critical-text: #b42f2f;
+    --accent-wash: rgba(42,120,214,0.10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --page: #0d0d0d;
+      --surface: #1a1a19;
+      --surface-2: #232321;
+      --ink: #f0efec;
+      --ink-2: #c3c2b7;
+      --muted: #898781;
+      --grid: #2c2c2a;
+      --axis: #383835;
+      --border: rgba(255,255,255,0.10);
+      --series-1: #3987e5;
+      --series-2: #d95926;
+      --critical-text: #e66767;
+      --accent-wash: rgba(57,135,229,0.16);
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --surface-2: #232321;
+    --ink: #f0efec;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255,255,255,0.10);
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --critical-text: #e66767;
+    --accent-wash: rgba(57,135,229,0.16);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: none; margin: 0; padding: 24px clamp(16px, 2vw, 32px) 48px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--ink-2); margin: 0; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+  .card-sub { color: var(--ink-2); font-size: 13px; margin: 0 0 12px; }
+
+  button, select, input[type=search] {
+    font: inherit; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px;
+  }
+  button { cursor: pointer; }
+  button:hover { background: var(--surface-2); }
+  button.primary { background: var(--series-1); color: #fff; border-color: transparent; }
+  button.primary:hover { filter: brightness(1.08); }
+  button:focus-visible, select:focus-visible, input:focus-visible, .tile:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid var(--series-1); outline-offset: 2px;
+  }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; min-width: 0; }
+
+  /* Empty / drop state */
+  #drop {
+    border: 1.5px dashed var(--axis); border-radius: 12px; padding: 48px 16px; text-align: center;
+    background: var(--surface); color: var(--ink-2);
+  }
+  #drop.over { border-color: var(--series-1); background: var(--accent-wash); }
+  #drop strong { color: var(--ink); display: block; font-size: 16px; margin-bottom: 6px; }
+  #drop code { background: var(--surface-2); padding: 1px 6px; border-radius: 4px; }
+
+  .banner { border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; background: var(--surface); border: 1px solid var(--border); display: flex; gap: 10px; align-items: flex-start; }
+  .banner .ico { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--warning); color: #0b0b0b; font-weight: 700; font-size: 12px; display: grid; place-items: center; margin-top: 1px; }
+
+  /* Filter row */
+  .filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 16px; }
+  .filters label { color: var(--ink-2); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .filters input[type=search] { min-width: 220px; flex: 1 1 220px; max-width: 360px; }
+
+  /* Tiles */
+  .tiles { display: grid; grid-template-columns: minmax(200px, 1.3fr) repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile.hero { grid-row: span 2; justify-content: center; }
+  .tile { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
+  .tile:hover { background: var(--surface-2); }
+  .tile[aria-pressed="true"] { border-color: var(--series-1); box-shadow: inset 0 0 0 1px var(--series-1); background: var(--accent-wash); }
+  .tile .label { color: var(--ink-2); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .tile .value { font-size: 30px; font-weight: 600; line-height: 1.15; }
+  .tile .meta { color: var(--muted); font-size: 12px; }
+  .tile.hero .value { font-size: 48px; }
+  .flagdot { width: 8px; height: 8px; border-radius: 50%; background: var(--critical); flex: none; }
+
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .chart { position: relative; width: 100%; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--ink-2); margin: 0 0 10px; padding: 0; list-style: none; }
+  .legend li { display: flex; align-items: center; gap: 6px; }
+  .legend .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  .hit { cursor: pointer; }
+  .hit:hover .mark, .hit:focus .mark { filter: brightness(1.12); }
+  .hit:focus { outline: none; }
+  .hit:focus .mark { stroke: var(--ink); stroke-width: 1.5; }
+  .hit.dim .mark { opacity: 0.35; }
+
+  .seg { display: flex; gap: 2px; height: 28px; margin: 4px 0 10px; }
+  .seg > div { border-radius: 4px; display: flex; align-items: center; padding: 0 8px; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: visible; min-width: 0; cursor: pointer; }
+  .seg > div:hover { filter: brightness(1.08); }
+  .seg > div.dim { opacity: 0.35; }
+  .owner-rows { display: grid; grid-template-columns: auto 1fr auto auto; gap: 6px 12px; font-size: 13px; align-items: center; }
+  .owner-rows .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .owner-rows .pct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 44px; }
+
+  details.data { margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+  details.data summary { cursor: pointer; }
+  details.data table { margin-top: 8px; }
+
+  /* Tooltip */
+  #tip {
+    position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--ink);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12); opacity: 0; transition: opacity .1s; max-width: 260px;
+  }
+  #tip .v { font-size: 15px; font-weight: 600; }
+  #tip .k { color: var(--ink-2); display: flex; gap: 6px; align-items: center; }
+  #tip .key { width: 12px; height: 2px; border-radius: 1px; flex: none; }
+  #tip .hint { color: var(--muted); margin-top: 4px; }
+
+  /* Table */
+  .table-head { display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .focus-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-wash); border: 1px solid var(--series-1); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 13px; }
+  .focus-chip button { border: 0; background: transparent; padding: 0 6px; border-radius: 999px; font-size: 15px; line-height: 1; }
+  .table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  th { position: sticky; top: 0; background: var(--surface-2); font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+  th.sortable { cursor: pointer; user-select: none; }
+  th .arrow { color: var(--muted); margin-left: 4px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  td.owners { min-width: 150px; max-width: 260px; }
+  td.creds { min-width: 170px; max-width: 280px; font-size: 12px; }
+  td.last { min-width: 110px; }
+  td.findings { min-width: 150px; }
+  td.findings { max-width: 190px; }
+  td.findings .chip, td.purpose .chip { white-space: normal; }
+  .small { font-size: 12px; }
+  .appid { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; margin-top: 2px; }
+  .nm { font-weight: 500; }
+  details.cols { position: relative; }
+  details.cols > summary { list-style: none; cursor: pointer; border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; background: var(--surface); }
+  details.cols > summary::-webkit-details-marker { display: none; }
+  details.cols > summary:hover { background: var(--surface-2); }
+  details.cols .facet-pop { left: auto; right: 0; min-width: 200px; }
+  td.creds .exp { color: var(--critical-text, #b42f2f); }
+  td.creds .soon { color: var(--serious-text, #a8461e); font-weight: 600; }
+  td.recent { min-width: 180px; max-width: 320px; font-size: 12px; }
+  td.recent .who { color: var(--ink); }
+  td.recent .meta { color: var(--muted); }
+  td.name { min-width: 150px; max-width: 260px; }
+  td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .disabled-owner { color: var(--critical-text); }
+  .muted { color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); white-space: nowrap; }
+  .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--critical); }
+  td.name .typepill { white-space: normal; margin-top: 2px; }
+  .typepill { font-size: 12px; color: var(--ink-2); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .typepill::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--series-1); }
+  .typepill.ent::before { background: var(--series-2); }
+  .more { margin-top: 10px; display: flex; gap: 10px; align-items: center; color: var(--ink-2); font-size: 13px; }
+  footer { margin-top: 24px; color: var(--muted); font-size: 12px; }
+  footer p { margin: 4px 0; }
+
+  @media (max-width: 1000px) {
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tile.hero { grid-column: 1 / -1; grid-row: auto; }
+    .grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 480px) {
+    .tile .value { font-size: 26px; }
+    .tile.hero .value { font-size: 40px; }
+  }
+
+  /* Multi-select filters */
+  .facets { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  details.facet { position: relative; }
+  details.facet > summary { list-style: none; cursor: pointer; font-size: 13px; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 6px 10px; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; user-select: none; }
+  details.facet > summary::-webkit-details-marker { display: none; }
+  details.facet > summary::after { content: "▾"; color: var(--muted); font-size: 11px; }
+  details.facet > summary:hover { background: var(--surface-2); }
+  details.facet > summary:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+  details.facet.on > summary { border-color: var(--series-1); background: var(--accent-wash); }
+  .badge { background: var(--series-1); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 6px; font-weight: 600; line-height: 17px; }
+  .facet-pop { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max-content; min-width: 250px; max-width: min(380px, calc(100vw - 32px)); max-height: 380px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 8px; }
+  .facet-pop .opt { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 6px; font-size: 13px; color: var(--ink); cursor: pointer; width: 100%; text-align: left; border: 0; background: transparent; }
+  .facet-pop .opt:hover { background: var(--surface-2); }
+  .facet-pop .opt.zero { color: var(--muted); }
+  .facet-pop .opt .txt { min-width: 0; overflow-wrap: anywhere; }
+  .facet-pop .opt .txt small { color: var(--muted); display: block; font-size: 11px; }
+  .facet-pop .tri { width: 16px; height: 16px; border: 1.5px solid var(--axis); border-radius: 4px; display: grid; place-items: center; font-size: 11px; font-weight: 700; line-height: 1; }
+  .facet-pop .opt[data-state="in"] .tri { background: var(--good); border-color: var(--good); color: #fff; }
+  .facet-pop .opt[data-state="out"] .tri { background: var(--critical); border-color: var(--critical); color: #fff; }
+  .facet-pop .opt[data-state="out"] .txt { text-decoration: line-through; text-decoration-color: var(--critical); }
+  .facet-pop .opt[data-state="in"] { background: rgba(12,163,12,0.08); }
+  .facet-pop .opt[data-state="out"] { background: rgba(208,59,59,0.08); }
+  .focus-chip.out { border-color: var(--critical); background: rgba(208,59,59,0.10); }
+  .active-bar .conj { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .hit.out .mark { opacity: 0.18; }
+  .seg > div.out { opacity: 0.18; background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(0,0,0,.25) 4px 6px) !important; }
+  .facet-pop .n { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+  .facet-pop .sw { width: 10px; height: 10px; border-radius: 2px; }
+  .facet-pop .tools { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: space-between; align-items: center; padding: 2px 6px 8px; font-size: 12px; color: var(--ink-2); border-bottom: 1px solid var(--grid); margin-bottom: 4px; }
+  .facet-pop .tools button { padding: 2px 8px; font-size: 12px; }
+  .facet-pop .mode { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .facet-pop .mode button { border: 0; border-radius: 0; }
+  .facet-pop .mode button[aria-pressed="true"] { background: var(--series-1); color: #fff; }
+  .facet-pop input[type=search] { width: 100%; margin: 0 0 6px; }
+  .facet-pop .hint { font-size: 12px; color: var(--muted); padding: 4px 6px; }
+  .active-bar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-bottom: 16px; font-size: 13px; color: var(--ink-2); min-height: 28px; }
+  .active-bar .focus-chip { font-size: 12px; }
+  .linkbtn { border: 0; background: transparent; color: var(--series-1); padding: 2px 4px; font-size: 13px; }
+  .linkbtn:hover { background: transparent; text-decoration: underline; }
+  h3.mini { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 14px 0 4px; }
+  h3.mini:first-of-type { margin-top: 4px; }
+
+  /* Privilege + purpose cells */
+  .lvl { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+  .lvl::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+  td.priv { min-width: 200px; max-width: 340px; }
+  td.priv .over { font-size: 12px; }
+  td.priv .over.yes { color: var(--critical-text); font-weight: 600; }
+  td.priv .over.maybe { color: var(--serious-text, #a8461e); font-weight: 600; }
+  td.priv details { margin-top: 4px; font-size: 12px; }
+  td.priv summary { cursor: pointer; color: var(--ink-2); }
+  td.priv h4 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 0 2px; font-weight: 600; }
+  ul.perms { list-style: none; margin: 0; padding: 0; }
+  ul.perms li { display: flex; gap: 6px; align-items: baseline; padding: 1px 0; }
+  ul.perms li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; transform: translateY(-1px); }
+  ul.perms .res, ul.perms .note { color: var(--muted); }
+  ul.plain { margin: 0; padding-left: 16px; }
+  td.purpose { min-width: 130px; max-width: 240px; }
+  .chip.p::before { display: none; }
+  .chip.p { background: var(--accent-wash); border-color: transparent; }
+  .hidden { display: none !important; }
+  /* Post-quantum readiness */
+  .tile .label .sw { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .meter { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; display: flex; margin-top: 8px; }
+  .meter > span { display: block; height: 100%; }
+  .st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+  .st::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+  td.res { min-width: 170px; max-width: 280px; }
+  td.setting { min-width: 160px; max-width: 280px; }
+  td.finding { min-width: 240px; max-width: 460px; }
+  td.finding .rec { color: var(--ink-2); margin-top: 4px; }
+  td.finding .rec::before { content: "→ "; color: var(--muted); }
+  td.crypto { min-width: 140px; max-width: 240px; font-size: 12px; }
+  td.qr { min-width: 120px; max-width: 200px; font-size: 12px; color: var(--ink-2); }
+  td.scope { min-width: 130px; max-width: 220px; font-size: 12px; }
+  .cur { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+  .tgt { font-size: 12px; color: var(--muted); }
+  .err { color: var(--critical-text); font-size: 12px; }
+  .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @media (max-width: 1300px) { .grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid.three > :last-child { grid-column: 1 / -1; } }
+  @media (max-width: 1000px) { .grid.three { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Post-quantum readiness</h1>
+      <p class="sub" id="subtitle">TLS, VPN, key and certificate settings across Azure and Entra ID, rated for the move to post-quantum cryptography</p>
+    </div>
+    <div class="actions">
+      <input type="file" id="file" accept=".csv,text/csv" class="hidden">
+      <button class="primary" id="btnLoad" type="button">Load CSV…</button>
+      <button id="btnSample" type="button">Sample data</button>
+    </div>
+  </header>
+
+  <div id="drop">
+    <strong>Drop the report CSV here</strong>
+    Generate it with <code>.\Get-PostQuantumReadinessReport.ps1 -OutputPath .\pqc.csv</code>, then drop it here or use <em>Load CSV</em>.<br>
+    The file is read in your browser only; nothing is uploaded.
+  </div>
+
+  <main id="dash" class="hidden">
+    <div id="banners"></div>
+
+    <div class="filters" role="group" aria-label="Scope">
+      <label><input type="checkbox" id="fHideReady"> Hide ready items</label>
+      <input type="search" id="fSearch" placeholder="Search resource, setting, algorithm or finding" aria-label="Search">
+    </div>
+
+    <div class="facets" id="facets" role="group" aria-label="Filters (pick several values; checks must match every filter)"></div>
+    <div class="active-bar" id="activeBar" aria-live="polite"></div>
+
+    <section class="tiles" id="tiles" aria-label="Summary"></section>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Status by service</h2>
+        <p class="card-sub">Checks per service, by rating. Services with the most urgent items come first. Click a row to filter by that service.</p>
+        <ul class="legend" id="lgSvc"></ul>
+        <div class="chart" id="chSvc"></div>
+        <details class="data"><summary>Show data</summary><div class="table-scroll" id="tbSvc"></div></details>
+      </section>
+      <section class="card">
+        <h2>Key and certificate lifetimes</h2>
+        <p class="card-sub">When keys and certificates expire, against NIST's timeline: RSA-2048-class (112-bit) keys are deprecated after 2030 and all RSA / ECC is disallowed after 2035. Click columns to filter.</p>
+        <ul class="legend" id="lgLife"></ul>
+        <div class="chart" id="chLife"></div>
+        <details class="data"><summary>Show data</summary><div class="table-scroll" id="tbLife"></div></details>
+      </section>
+    </div>
+
+    <div class="grid three">
+      <section class="card">
+        <h2>Minimum TLS version</h2>
+        <p class="card-sub">The oldest TLS version each endpoint accepts. Post-quantum key exchange is only being added to TLS 1.3. Click parts to filter.</p>
+        <div class="seg" id="segTls" role="group" aria-label="Minimum TLS breakdown"></div>
+        <div class="owner-rows" id="rowsTls"></div>
+        <h3 class="mini">Can the service require TLS 1.3?</h3>
+        <div class="seg" id="segT13" role="group" aria-label="TLS 1.3 availability breakdown"></div>
+        <div class="owner-rows" id="rowsT13"></div>
+      </section>
+      <section class="card">
+        <h2>Quantum risk</h2>
+        <p class="card-sub">What a quantum computer would break. Key exchange is the most urgent: recorded traffic can be decrypted later (harvest now, decrypt later). Click parts to filter.</p>
+        <div class="seg" id="segQr" role="group" aria-label="Quantum risk breakdown"></div>
+        <div class="owner-rows" id="rowsQr"></div>
+      </section>
+      <section class="card">
+        <h2>By area</h2>
+        <p class="card-sub">Checks by category. Click parts to filter.</p>
+        <div class="seg" id="segCat" role="group" aria-label="Category breakdown"></div>
+        <div class="owner-rows" id="rowsCat"></div>
+      </section>
+    </div>
+
+    <section class="card" style="margin-bottom:12px">
+      <div class="table-head">
+        <div>
+          <h2 id="tblTitle">Checks</h2>
+          <p class="card-sub" id="tblSub" style="margin:0"></p>
+        </div>
+        <div class="actions">
+          <details class="cols" id="colsMenu"><summary>Columns</summary><div class="facet-pop" id="colsPop" role="group" aria-label="Show or hide columns"></div></details>
+          <button type="button" id="btnExport">Export these rows</button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table id="tbl">
+          <thead><tr id="thead"></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="more" id="more"></div>
+    </section>
+
+    <section class="card">
+      <h2>Coverage</h2>
+      <p class="card-sub" id="covSub">Subscriptions and the Entra ID tenant included in the report, with any errors.</p>
+      <div class="table-scroll"><table><thead><tr><th>Scope</th><th>Area</th><th class="num">Checks</th><th class="num">Not ready</th><th>Errors</th></tr></thead><tbody id="covBody"></tbody></table></div>
+    </section>
+
+    <footer>
+      <p>Why this matters: a large enough quantum computer will break RSA and elliptic-curve cryptography. Traffic recorded today can be decrypted then, once its key exchange (TLS, IPsec) can be broken, so key exchange is the most urgent part. Post-quantum key exchange (hybrid ML-KEM) is being added to TLS 1.3 only, which makes TLS 1.3 the first step. Signatures and certificates (RSA, ECDSA) will move to post-quantum algorithms (ML-DSA) as Azure and Entra add them. AES-256 and SHA-256 or stronger stay safe.</p>
+      <p>Ratings: <strong>Urgent</strong> weak today (TLS 1.0 / 1.1, unencrypted ports, SHA-1 or short keys, IKEv1, weak VPN ciphers). <strong>Action</strong> works today but is deprecated before quantum-safe replacements arrive (RSA-2048-class keys valid past 2030, TLS policies that can't use TLS 1.3, default VPN policies). <strong>Plan</strong> fine today; plan the next step (require TLS 1.3, renew with stronger keys). <strong>Ready</strong> the best the service offers today.</p>
+      <p>Dates follow NIST IR 8547 (draft): 112-bit-security RSA / ECC deprecated after 2030 and all RSA / ECC disallowed after 2035. Check each service's documentation before changing a minimum TLS version: older clients may stop connecting.</p>
+    </footer>
+  </main>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const fmtInt = new Intl.NumberFormat();
+  const fmtDate = (d) => d ? d.toISOString().slice(0, 10) : '';
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  const STATUSES = [
+    { key: 'Urgent', label: 'Urgent', color: 'var(--critical)', ink: '#fff', hint: 'weak today: fix now' },
+    { key: 'Action', label: 'Action', color: 'var(--serious)', ink: '#0b0b0b', hint: 'deprecated before quantum-safe options arrive' },
+    { key: 'Plan', label: 'Plan', color: 'var(--warning)', ink: '#0b0b0b', hint: 'fine today: plan the next step' },
+    { key: 'Ready', label: 'Ready', color: 'var(--good)', ink: '#fff', hint: 'best the service offers today' },
+    { key: 'Not checked', label: 'Not checked', color: 'var(--neutral-mark)', ink: '#0b0b0b', hint: "couldn't be read" },
+  ];
+  const ST = Object.fromEntries(STATUSES.map(s => [s.key, s]));
+  const RANK = { Urgent: 4, Action: 3, Plan: 2, 'Not checked': 1, Ready: 0 };
+  const TLSB = [
+    { key: 'lt12', label: 'TLS 1.0 / 1.1 or any', color: 'var(--critical)', ink: '#fff' },
+    { key: '12', label: 'TLS 1.2', color: 'var(--series-1)', ink: '#fff' },
+    { key: '13', label: 'TLS 1.3', color: 'var(--good)', ink: '#fff' },
+  ];
+  const T13 = [
+    { key: 'Yes', label: 'Yes: can be set now', color: 'var(--good)', ink: '#fff' },
+    { key: 'Check', label: 'Maybe: newer API / preview', color: 'var(--warning)', ink: '#0b0b0b' },
+    { key: 'No', label: 'Not yet', color: 'var(--neutral-mark)', ink: '#0b0b0b' },
+  ];
+  const QRS = [
+    { key: 'kex', label: 'Key exchange: harvest now, decrypt later', match: /^key exchange/i, color: 'var(--critical)', ink: '#fff' },
+    { key: 'sig', label: 'Signatures: forgery once RSA / ECC breaks', match: /^signature/i, color: 'var(--series-2)', ink: '#fff' },
+    { key: 'sym', label: 'Symmetric: safe at 256 bits', match: /^symmetric/i, color: 'var(--series-1)', ink: '#fff' },
+    { key: 'none', label: 'Not cryptographic (e.g. FTP, HTTPS only)', color: 'var(--neutral-mark)', ink: '#0b0b0b' },
+  ];
+  const LIFE = [
+    { key: 'expired', label: 'Expired' },
+    { key: 'by2030', label: 'By 2030' },
+    { key: 'to2035', label: '2031–2035', hint: 'RSA-2048 deprecated' },
+    { key: 'after2035', label: 'After 2035', hint: 'RSA / ECC disallowed' },
+    { key: 'none', label: 'No expiry' },
+  ];
+  const CAT_COLORS = ['var(--series-1)', 'var(--series-2)', '#7b5cd6', '#1f9e89', '#c2569b', '#8a8a2e'];
+  const Y2031 = Date.UTC(2031, 0, 1), Y2036 = Date.UTC(2036, 0, 1);
+
+  let ALL = [], SUBS = [], META = {};
+  let SEL = {}, MODE = {}, openFacet = null;
+  let sort = { key: 'status', dir: -1 };
+  let pageSize = 200;
+  let lastList = [];
+
+  // ---------------------------------------------------------------- parse --
+  function parseCsv(text) {
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const rows = []; let row = []; let field = ''; let q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
+        else field += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(field); field = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(field); field = ''; rows.push(row); row = [];
+      } else field += c;
+    }
+    if (field !== '' || row.length) { row.push(field); rows.push(row); }
+    const head = rows.shift() || [];
+    return rows.filter(r => r.length > 1 || r[0]).map(r => {
+      const o = {}; head.forEach((h, i) => o[h.trim()] = (r[i] ?? '').trim()); return o;
+    });
+  }
+  function parseDate(s) {
+    if (!s) return null;
+    const d = new Date(/Z$|[+-]\d\d:?\d\d$/.test(s) ? s : s + 'Z');
+    return isNaN(d) ? null : d;
+  }
+  const qrOf = (s) => (QRS.find(q => q.match && q.match.test(s || '')) || QRS[3]).key;
+  function lifeOf(r) {
+    const keyish = r.category === 'Keys & certificates' || /certificate|key/i.test(r.setting) && r.category !== 'TLS (data in transit)';
+    if (r.expires) {
+      const t = r.expires.getTime();
+      if (t < META.now) return 'expired';
+      return t < Y2031 ? 'by2030' : t < Y2036 ? 'to2035' : 'after2035';
+    }
+    return keyish && r.alg && r.status !== 'Not checked' ? 'none' : '';
+  }
+  function tlsOf(r) { if (r.minTls == null) return ''; return r.minTls < 1.2 ? 'lt12' : r.minTls < 1.3 ? '12' : '13'; }
+
+  function load(text, sourceName) {
+    const rows = parseCsv(text);
+    const checks = rows.filter(r => (r.RecordType || 'Check') === 'Check');
+    if (!checks.length || !('Status' in checks[0]) || !('Setting' in checks[0])) {
+      alert("This doesn't look like a post-quantum readiness report CSV (expected Status and Setting columns)."); return;
+    }
+    const gen = rows.map(r => parseDate(r.ReportGeneratedUtc)).find(Boolean);
+    META = { source: sourceName, generated: gen, now: (gen || new Date()).getTime() };
+    ALL = checks.map(r => {
+      const o = {
+        raw: r, status: ST[r.Status] ? r.Status : 'Not checked', area: r.Area || 'Azure', category: r.Category || '', service: r.Service || '',
+        name: r.ResourceName || '', setting: r.Setting || '', current: r.CurrentValue || '', target: r.Target || '', tls13: r.Tls13Minimum || '',
+        minTls: r.MinTls === '' || r.MinTls == null || isNaN(+r.MinTls) ? null : +r.MinTls, qrText: r.QuantumRisk || '', alg: r.Algorithm || '',
+        expires: parseDate(r.Expires), finding: r.Finding || '', rec: r.Recommendation || '', detail: r.Detail || '', rg: r.ResourceGroup || '',
+        subId: r.SubscriptionId || '', subName: r.SubscriptionName || '', location: r.Location || '', id: r.ResourceId || '',
+      };
+      o.qr = qrOf(o.qrText);
+      o.scope = o.area === 'Entra ID' ? 'Entra ID' : (o.subName || o.subId || 'Unknown subscription');
+      o.life = lifeOf(o); o.tls = tlsOf(o);
+      o.search = [o.name, o.service, o.setting, o.current, o.alg, o.finding, o.rec, o.detail, o.rg, o.scope, o.id].join(' ').toLowerCase();
+      return o;
+    });
+    SUBS = rows.filter(r => r.RecordType === 'Subscription').map(r => ({
+      name: r.SubscriptionName || r.SubscriptionId, area: r.Area || 'Azure', checks: +r.ChecksMade || 0, open: +r.OpenItems || 0, errors: r.Errors || '', scope: r.Scope || '' }));
+    META.scope = (SUBS[0] && SUBS[0].scope) || '';
+    SEL = {}; MODE = {}; openFacet = null;
+    $('drop').classList.add('hidden'); $('dash').classList.remove('hidden');
+    $('subtitle').textContent = [
+      `${fmtInt.format(ALL.length)} checks`, META.scope, META.generated ? `generated ${META.generated.toISOString().slice(0, 16).replace('T', ' ')} UTC` : '', sourceName
+    ].filter(Boolean).join(' · ');
+    renderBanners(); renderColumnsMenu(); renderCoverage(); render();
+  }
+
+  // -------------------------------------------------------------- filters --
+  function scoped() {
+    const q = $('fSearch').value.trim().toLowerCase();
+    const hideReady = $('fHideReady').checked;
+    return ALL.filter(r => (!hideReady || r.status !== 'Ready') && (!q || r.search.includes(q)));
+  }
+  const countBy = (rows, fn) => { const m = new Map(); rows.forEach(r => { const v = fn(r); if (v) m.set(v, (m.get(v) || 0) + 1); }); return m; };
+  const byCount = (fn) => (base) => [...countBy(base.length ? base : ALL, fn).entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => ({ key: k, label: k }));
+  const FACETS = [
+    { key: 'status', label: 'Status', when: () => true, options: () => STATUSES.map(s => ({ ...s, sub: s.hint })), test: (r, v) => r.status === v },
+    { key: 'area', label: 'Area', when: () => new Set(ALL.map(r => r.area)).size > 1, options: () => [{ key: 'Azure', label: 'Azure' }, { key: 'Entra ID', label: 'Entra ID' }], test: (r, v) => r.area === v },
+    { key: 'category', label: 'Category', when: () => true, options: byCount(r => r.category), test: (r, v) => r.category === v },
+    { key: 'service', label: 'Service', when: () => true, options: byCount(r => r.service), test: (r, v) => r.service === v },
+    { key: 'scope', label: 'Subscription', when: () => true, options: byCount(r => r.scope), test: (r, v) => r.scope === v },
+    { key: 'qr', label: 'Quantum risk', when: () => true, options: () => QRS, test: (r, v) => r.qr === v },
+    { key: 'tls', label: 'Minimum TLS', when: () => ALL.some(r => r.tls), options: () => TLSB, test: (r, v) => r.tls === v },
+    { key: 'tls13', label: 'TLS 1.3 minimum available', when: () => ALL.some(r => r.tls13), options: () => T13, test: (r, v) => r.tls13 === v },
+    { key: 'life', label: 'Key / certificate expiry', when: () => ALL.some(r => r.life), options: () => LIFE.map(l => ({ ...l, sub: l.hint })), test: (r, v) => r.life === v },
+  ];
+  const FACET = Object.fromEntries(FACETS.map(f => [f.key, f]));
+  const stateOf = (k, v) => (SEL[k] && SEL[k].get(v)) || '';
+  const isSel = (k, v) => stateOf(k, v) === 'in';
+  const isOut = (k, v) => stateOf(k, v) === 'out';
+  const anySel = (k) => !!(SEL[k] && SEL[k].size && FACET[k].when());
+  const ins = (k) => SEL[k] ? [...SEL[k]].filter(([, st]) => st === 'in').map(([v]) => v) : [];
+  const outs = (k) => SEL[k] ? [...SEL[k]].filter(([, st]) => st === 'out').map(([v]) => v) : [];
+  function matchFacet(f, r) {
+    if (!SEL[f.key] || !SEL[f.key].size) return true;
+    if (outs(f.key).some(v => f.test(r, v))) return false;   // NOT
+    const inc = ins(f.key);
+    return !inc.length || inc.some(v => f.test(r, v));       // OR within a filter; filters are AND'd
+  }
+  function filtered(rows, except) {
+    const fs = FACETS.filter(f => f.key !== except && f.when() && SEL[f.key] && SEL[f.key].size);
+    return fs.length ? rows.filter(r => fs.every(f => matchFacet(f, r))) : rows;
+  }
+  function setState(k, v, st) {
+    const m = SEL[k] || (SEL[k] = new Map());
+    if (st) m.set(v, st); else m.delete(v);
+    if (!m.size) delete SEL[k];
+    render();
+  }
+  const nextState = (k, v) => ({ '': 'in', in: 'out', out: '' })[stateOf(k, v)];
+  const cycle = (k, v) => setState(k, v, nextState(k, v));
+  // Tiles: include or off (several values at once)
+  function toggleMany(k, vals) {
+    const on = vals.every(v => isSel(k, v));
+    const m = SEL[k] || (SEL[k] = new Map());
+    vals.forEach(v => { if (on) m.delete(v); else m.set(v, 'in'); });
+    if (!m.size) delete SEL[k];
+    render();
+  }
+  const clickHint = (k, v) => ({ '': 'click to filter', in: 'click again to exclude', out: 'click to clear' })[stateOf(k, v)];
+  function clearFacet(k) { delete SEL[k]; render(); }
+  function clearAll() { SEL = {}; render(); }
+  const activeCount = () => FACETS.filter(f => anySel(f.key)).reduce((n, f) => n + SEL[f.key].size, 0);
+  function optionLabel(k, v) { const o = FACET[k].options(ALL).find(o => o.key === v); return o ? o.label : v; }
+
+  // ------------------------------------------------------------- tooltip --
+  const tip = $('tip');
+  function showTip(evt, value, label, color, hint) {
+    tip.replaceChildren();
+    const k = el('div', 'k');
+    if (color) { const key = el('span', 'key'); key.style.background = color; k.append(key); }
+    k.append(document.createTextNode(label));
+    tip.append(el('div', 'v', value), k);
+    if (hint) tip.append(el('div', 'hint', hint));
+    let x, y;
+    if (evt.clientX != null && evt.type !== 'focus') { x = evt.clientX; y = evt.clientY; }
+    else { const b = evt.currentTarget.getBoundingClientRect(); x = b.left + b.width / 2; y = b.top; }
+    tip.style.opacity = '1';
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = x + 12, top = y - th - 12;
+    if (left + tw > innerWidth - 8) left = x - tw - 12;
+    if (top < 8) top = y + 16;
+    tip.style.left = Math.max(8, left) + 'px'; tip.style.top = top + 'px';
+  }
+  function hideTip() { tip.style.opacity = '0'; }
+  function tipOn(node, fn) { node.addEventListener('pointermove', fn); node.addEventListener('focus', fn); node.addEventListener('pointerleave', hideTip); node.addEventListener('blur', hideTip); }
+  function hitKeys(g, fn) {
+    g.setAttribute('tabindex', '0'); g.setAttribute('role', 'button');
+    g.addEventListener('click', fn);
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } });
+  }
+  function svgEl(tag, attrs, parent) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.append(e); return e; }
+  function niceMax(v) { if (v <= 5) return 5; const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p; return 10 * p; }
+  function legend(host, items) {
+    host.replaceChildren(...items.map(it => { const li = el('li'); const sw = el('span', 'sw'); sw.style.background = it.color; li.append(sw, document.createTextNode(it.label)); return li; }));
+  }
+  function dataTable(host, head, rows) {
+    const t = el('table'); const tr = el('tr'); head.forEach(h => tr.append(el('th', null, h)));
+    const thead = el('thead'); thead.append(tr); t.append(thead);
+    const tb = el('tbody');
+    rows.forEach(r => { const tr = el('tr'); r.forEach((c, i) => { const td = el('td', i ? 'num' : null, c); tr.append(td); }); tb.append(tr); });
+    t.append(tb); host.replaceChildren(t);
+  }
+  const statusCounts = (rows) => { const c = Object.fromEntries(STATUSES.map(s => [s.key, 0])); rows.forEach(r => c[r.status]++); return c; };
+
+  // --------------------------------------------------------------- tiles --
+  function tile(host, { label, value, meta, color, pressed, onClick, hero, hint, extra }) {
+    const b = el('button', 'tile' + (hero ? ' hero' : '')); b.type = 'button';
+    b.setAttribute('aria-pressed', String(!!pressed));
+    const l = el('span', 'label');
+    if (color) { const sw = el('span', 'sw'); sw.style.background = color; l.append(sw); }
+    l.append(document.createTextNode(label));
+    b.append(l, el('span', 'value', value));
+    if (meta) b.append(el('span', 'meta', meta));
+    if (extra) b.append(extra);
+    if (hint) b.title = hint;
+    b.addEventListener('click', onClick);
+    host.append(b);
+  }
+  function renderTiles(base) {
+    const host = $('tiles'); host.replaceChildren();
+    const rs = filtered(base, 'status'), c = statusCounts(rs);
+    const checked = rs.length - c['Not checked'];
+    const pct = checked ? Math.round(c.Ready / checked * 100) : 0;
+    const meter = el('div', 'meter'); meter.setAttribute('aria-hidden', 'true');
+    STATUSES.filter(s => s.key !== 'Not checked').forEach(s => { if (c[s.key]) { const sp = el('span'); sp.style.flex = `${c[s.key]} 1 0`; sp.style.background = s.color; meter.append(sp); } });
+    tile(host, { hero: true, label: 'Ready today', value: checked ? `${pct}%` : '–', color: 'var(--good)',
+      meta: `${fmtInt.format(c.Ready)} of ${fmtInt.format(checked)} checks rated Ready${c['Not checked'] ? ` · ${fmtInt.format(c['Not checked'])} not checked` : ''}`,
+      extra: meter, pressed: isSel('status', 'Ready') && ins('status').length === 1, onClick: () => toggleMany('status', ['Ready']), hint: 'Share of the checks that could be read that are rated Ready. Click to list them.' });
+    STATUSES.forEach(s => tile(host, { label: s.label, value: fmtInt.format(c[s.key]), color: s.color, meta: s.hint, pressed: isSel('status', s.key), onClick: () => toggleMany('status', [s.key]) }));
+    const tl = filtered(base, 'tls');
+    const n12 = tl.filter(r => r.tls === 'lt12').length, n13 = tl.filter(r => r.tls === '13').length, nT = tl.filter(r => r.tls).length;
+    tile(host, { label: 'Accept TLS below 1.2', value: fmtInt.format(n12), color: 'var(--critical)', meta: `of ${fmtInt.format(nT)} TLS endpoints`, pressed: isSel('tls', 'lt12'), onClick: () => toggleMany('tls', ['lt12']) });
+    tile(host, { label: 'Require TLS 1.3', value: fmtInt.format(n13), color: 'var(--good)', meta: `of ${fmtInt.format(nT)} TLS endpoints`, pressed: isSel('tls', '13'), onClick: () => toggleMany('tls', ['13']) });
+    const lf = filtered(base, 'life'), past = ['to2035', 'after2035', 'none'];
+    const nPast = lf.filter(r => past.includes(r.life) && r.status !== 'Ready').length;
+    tile(host, { label: 'RSA / ECC valid past 2030', value: fmtInt.format(lf.filter(r => past.includes(r.life)).length), color: 'var(--serious)',
+      meta: `${fmtInt.format(nPast)} need action or a plan`, pressed: past.every(v => isSel('life', v)), onClick: () => toggleMany('life', past),
+      hint: 'Keys and certificates that expire after 2030 or never: they outlive the deprecation of RSA-2048-class keys.' });
+  }
+
+  // ------------------------------------------------------ status by service --
+  function renderServices(rows) {
+    const host = $('chSvc');
+    legend($('lgSvc'), STATUSES.map(s => ({ label: s.label, color: s.color })));
+    const m = new Map();
+    rows.forEach(r => { const k = r.service || '(none)'; if (!m.has(k)) m.set(k, statusCounts([])); m.get(k)[r.status]++; });
+    const data = [...m.entries()].map(([k, c]) => ({ k, c, total: Object.values(c).reduce((a, b) => a + b, 0), w: c.Urgent * 1e6 + c.Action * 1e3 + c.Plan }))
+      .sort((a, b) => b.w - a.w || b.total - a.total || a.k.localeCompare(b.k));
+    const W = Math.max(280, host.clientWidth), labelW = Math.min(180, W * 0.38), barH = 18, gap = 8;
+    const H = Math.max(40, data.length * (barH + gap));
+    const plotW = W - labelW - 44;
+    const max = Math.max(1, ...data.map(d => d.total));
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': 'Checks per service by status: ' + data.map(d => `${d.k} ${d.total}`).join(', ') });
+    svgEl('line', { x1: labelW, x2: labelW, y1: 0, y2: H, stroke: 'var(--axis)', 'stroke-width': 1 }, svg);
+    data.forEach((d, i) => {
+      const y = i * (barH + gap) + gap / 2;
+      const g = svgEl('g', { class: 'hit' + (anySel('service') && !isSel('service', d.k) ? ' dim' : '') + (isOut('service', d.k) ? ' out' : ''),
+        'aria-label': `${d.k}: ${d.total} checks, ${STATUSES.map(s => `${s.label} ${d.c[s.key]}`).join(', ')}`, 'aria-pressed': String(isSel('service', d.k)) }, svg);
+      svgEl('rect', { x: 0, y: y - gap / 2, width: W, height: barH + gap, fill: 'transparent' }, g);
+      const lt = svgEl('text', { x: labelW - 8, y: y + barH / 2 + 4, 'text-anchor': 'end', 'font-size': 12, fill: 'var(--ink-2)' }, g);
+      lt.textContent = d.k.length > 28 ? d.k.slice(0, 27) + '…' : d.k;
+      let x = labelW + 1;
+      STATUSES.forEach(s => {
+        const n = d.c[s.key]; if (!n) return;
+        const w = Math.max(2, plotW * n / max);
+        svgEl('rect', { x, y, width: Math.max(1, w - 1), height: barH, rx: 2, fill: s.color, class: 'mark' }, g);
+        x += w;
+      });
+      const vt = svgEl('text', { x: x + 6, y: y + barH / 2 + 4, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, g);
+      vt.textContent = fmtInt.format(d.total);
+      tipOn(g, (e) => showTip(e, `${fmtInt.format(d.total)} checks`, d.k, null,
+        STATUSES.filter(s => d.c[s.key]).map(s => `${s.label} ${d.c[s.key]}`).join(' · ') + ` · ${clickHint('service', d.k)}`));
+      hitKeys(g, () => cycle('service', d.k));
+    });
+    if (!data.length) { const t = svgEl('text', { x: 8, y: 24, 'font-size': 13, fill: 'var(--muted)' }, svg); t.textContent = 'No checks match the current filters.'; }
+    host.replaceChildren(svg);
+    dataTable($('tbSvc'), ['Service', ...STATUSES.map(s => s.label), 'Total'], data.map(d => [d.k, ...STATUSES.map(s => fmtInt.format(d.c[s.key])), fmtInt.format(d.total)]));
+  }
+
+  // --------------------------------------------------------- lifetimes ----
+  function renderLife(rows) {
+    const host = $('chLife');
+    const rs = rows.filter(r => r.life);
+    legend($('lgLife'), STATUSES.map(s => ({ label: s.label, color: s.color })));
+    const counts = LIFE.map(l => ({ ...l, c: statusCounts(rs.filter(r => r.life === l.key)) }));
+    counts.forEach(d => d.total = Object.values(d.c).reduce((a, b) => a + b, 0));
+    const W = Math.max(280, host.clientWidth), padT = 22, padL = 40;
+    const narrow = (W - padL) / LIFE.length < 90;
+    const padB = narrow ? 58 : 44;
+    const H = Math.round(Math.min(320, Math.max(190, W * 0.28))) + padT + padB;
+    const plotW = W - padL - 4, plotH = H - padT - padB;
+    const max = niceMax(Math.max(1, ...counts.map(d => d.total)));
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': 'Keys and certificates by expiry: ' + counts.map(d => `${d.label} ${d.total}`).join(', ') });
+    const steps = max <= 5 ? max : max % 4 === 0 ? 4 : 5;   // whole-number ticks
+    for (let i = 0; i <= steps; i++) {
+      const y = padT + plotH - plotH * i / steps;
+      svgEl('line', { x1: padL, x2: W, y1: y, y2: y, stroke: i ? 'var(--grid)' : 'var(--axis)', 'stroke-width': 1 }, svg);
+      const t = svgEl('text', { x: padL - 8, y: y + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)' }, svg); t.textContent = fmtInt.format(Math.round(max * i / steps));
+    }
+    const band = plotW / LIFE.length, bw = Math.min(56, band * 0.55);
+    // deadline markers between buckets
+    [[2, '2030'], [3, '2035']].forEach(([i, yr]) => {
+      const x = padL + band * i;
+      svgEl('line', { x1: x, x2: x, y1: padT - 14, y2: padT + plotH, stroke: 'var(--critical)', 'stroke-width': 1, 'stroke-dasharray': '3 3', opacity: 0.7 }, svg);
+      const t = svgEl('text', { x: x + 4, y: padT - 6, 'font-size': 11, fill: 'var(--critical-text)' }, svg); t.textContent = `end ${yr}`;
+    });
+    counts.forEach((d, i) => {
+      const x = padL + band * i + (band - bw) / 2;
+      const g = svgEl('g', { class: 'hit' + (anySel('life') && !isSel('life', d.key) ? ' dim' : '') + (isOut('life', d.key) ? ' out' : ''),
+        'aria-label': `${d.label}: ${d.total}`, 'aria-pressed': String(isSel('life', d.key)) }, svg);
+      svgEl('rect', { x: padL + band * i, y: padT, width: band, height: plotH, fill: 'transparent' }, g);
+      let y = padT + plotH;
+      STATUSES.forEach(s => {
+        const n = d.c[s.key]; if (!n) return;
+        const h = Math.max(2, plotH * n / max);
+        svgEl('rect', { x, y: y - h, width: bw, height: Math.max(1, h - 1), rx: 2, fill: s.color, class: 'mark' }, g);
+        y -= h;
+      });
+      const vt = svgEl('text', { x: x + bw / 2, y: y - 6, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, g); vt.textContent = fmtInt.format(d.total);
+      const lx = padL + band * i + band / 2;
+      const lt = svgEl('text', { x: lx, y: padT + plotH + 18, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--ink-2)' }, g); lt.textContent = d.label;
+      if (d.hint && band >= 130) { const ht = svgEl('text', { x: lx, y: padT + plotH + 33, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }, g); ht.textContent = d.hint; }
+      if (narrow) { lt.setAttribute('transform', `rotate(-30 ${lx} ${padT + plotH + 18})`); lt.setAttribute('text-anchor', 'end'); }
+      tipOn(g, (e) => showTip(e, `${fmtInt.format(d.total)} keys / certificates`, `Expiry: ${d.label}${d.hint ? ` (${d.hint})` : ''}`, null,
+        STATUSES.filter(s => d.c[s.key]).map(s => `${s.label} ${d.c[s.key]}`).join(' · ') + ` · ${clickHint('life', d.key)}`));
+      hitKeys(g, () => cycle('life', d.key));
+    });
+    host.replaceChildren(svg);
+    dataTable($('tbLife'), ['Expiry', ...STATUSES.map(s => s.label), 'Total'], counts.map(d => [d.label, ...STATUSES.map(s => fmtInt.format(d.c[s.key])), fmtInt.format(d.total)]));
+  }
+
+  // ---------------------------------------------- part-of-whole bars --------
+  function segBar(segEl, rowsEl, facetKey, items, rows, unit = 'checks') {
+    const total = rows.length || 1;
+    segEl.replaceChildren(); rowsEl.replaceChildren();
+    items.forEach(o => {
+      const n = rows.filter(r => FACET[facetKey].test(r, o.key)).length;
+      const pct = n / total * 100;
+      const on = isSel(facetKey, o.key), out = isOut(facetKey, o.key);
+      const act = () => cycle(facetKey, o.key);
+      if (n) {
+        const d = el('div');
+        d.style.flex = `${n} 1 0`; d.style.background = o.color; d.style.color = o.ink || '#fff';
+        d.tabIndex = 0; d.setAttribute('role', 'button'); d.setAttribute('aria-pressed', String(on));
+        d.setAttribute('aria-label', `${o.label}: ${n} ${unit}, ${pct.toFixed(0)}%${out ? ' (excluded)' : ''}`);
+        if (anySel(facetKey) && !on) d.classList.add('dim');
+        if (out) d.classList.add('out');
+        const label = `${Math.round(pct)}%`;
+        requestAnimationFrame(() => { if (d.clientWidth >= label.length * 8 + 16) d.textContent = label; });
+        tipOn(d, (e) => showTip(e, `${fmtInt.format(n)} ${unit} · ${pct.toFixed(1)}%`, o.label, o.color, clickHint(facetKey, o.key)));
+        d.addEventListener('click', act);
+        d.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
+        segEl.append(d);
+      }
+      const sw = el('span'); sw.style.cssText = `width:10px;height:10px;border-radius:2px;background:${o.color}`;
+      rowsEl.append(sw, el('span', null, o.label), el('span', 'num', fmtInt.format(n)), el('span', 'pct', `${pct.toFixed(1)}%`));
+    });
+  }
+  function renderSegs(base) {
+    segBar($('segTls'), $('rowsTls'), 'tls', TLSB, filtered(base, 'tls').filter(r => r.tls), 'endpoints');
+    segBar($('segT13'), $('rowsT13'), 'tls13', T13, filtered(base, 'tls13').filter(r => r.tls13), 'settings');
+    segBar($('segQr'), $('rowsQr'), 'qr', QRS, filtered(base, 'qr'));
+    const cats = [...countBy(ALL, r => r.category).keys()].map((k, i) => ({ key: k, label: k, color: CAT_COLORS[i % CAT_COLORS.length], ink: '#fff' }));
+    segBar($('segCat'), $('rowsCat'), 'category', cats, filtered(base, 'category'));
+  }
+
+  // ---------------------------------------------------------------- table --
+  const COLS = [
+    { key: 'status',  label: 'Status',     get: r => RANK[r.status] * 10 + (r.qr === 'kex' ? 2 : r.qr === 'sig' ? 1 : 0) },
+    { key: 'res',     label: 'Resource',   get: r => (r.name + ' ' + r.service).toLowerCase() },
+    { key: 'setting', label: 'Setting',    get: r => r.setting.toLowerCase() },
+    { key: 'finding', label: 'Finding and what to do', get: r => r.finding.toLowerCase() },
+    { key: 'crypto',  label: 'Algorithm / expiry', get: r => r.expires ? r.expires.getTime() : (r.alg ? 9e15 : 1e16) },
+    { key: 'qr',      label: 'Quantum risk', get: r => QRS.findIndex(q => q.key === r.qr) },
+    { key: 'scope',   label: 'Subscription', get: r => (r.scope + ' ' + r.rg).toLowerCase() },
+  ];
+  const OPTIONAL = ['setting', 'crypto', 'qr', 'scope'];
+  const HIDE_KEY = 'pq-readiness-dashboard:hidden-columns';
+  let HIDDEN = new Set();
+  try { HIDDEN = new Set(JSON.parse(localStorage.getItem(HIDE_KEY) || '[]')); } catch (_) { /* storage unavailable */ }
+  function setHidden(k, hide) {
+    if (hide) HIDDEN.add(k); else HIDDEN.delete(k);
+    try { localStorage.setItem(HIDE_KEY, JSON.stringify([...HIDDEN])); } catch (_) { /* storage unavailable */ }
+    renderTable(lastList); renderColumnsMenu();
+  }
+  function renderColumnsMenu() {
+    const pop = $('colsPop'); pop.replaceChildren();
+    COLS.filter(c => OPTIONAL.includes(c.key)).forEach(c => {
+      const lab = el('label', 'opt'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = !HIDDEN.has(c.key);
+      cb.addEventListener('change', () => setHidden(c.key, !cb.checked));
+      lab.append(cb, el('span', 'txt', c.label)); pop.append(lab);
+    });
+  }
+  const visibleCols = () => COLS.filter(c => !HIDDEN.has(c.key));
+  const T13_LABEL = { Yes: 'TLS 1.3 minimum can be set', Check: 'TLS 1.3 minimum: check (newer API / preview)', No: "TLS 1.3 minimum not offered yet" };
+
+  function renderTable(rows) {
+    const head = $('thead'); head.replaceChildren();
+    visibleCols().forEach(c => {
+      const th = el('th', 'sortable', c.label); th.scope = 'col'; th.tabIndex = 0;
+      th.setAttribute('aria-sort', sort.key === c.key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none');
+      if (sort.key === c.key) th.append(el('span', 'arrow', sort.dir > 0 ? '▲' : '▼'));
+      const act = () => { sort = { key: c.key, dir: sort.key === c.key ? -sort.dir : (['res', 'setting', 'finding', 'scope', 'crypto', 'qr'].includes(c.key) ? 1 : -1) }; renderTable(rows); };
+      th.addEventListener('click', act);
+      th.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
+      head.append(th);
+    });
+    const col = visibleCols().find(c => c.key === sort.key) || COLS[0];
+    const vis = new Set(visibleCols().map(c => c.key));
+    const sorted = [...rows].sort((a, b) => {
+      const x = col.get(a), y = col.get(b);
+      const c = x < y ? -1 : x > y ? 1 : 0;
+      return c * sort.dir || (RANK[b.status] - RANK[a.status]) || a.service.localeCompare(b.service) || a.name.localeCompare(b.name);
+    });
+    const tb = $('tbody'); tb.replaceChildren();
+    const frag = document.createDocumentFragment();
+    sorted.slice(0, pageSize).forEach(r => {
+      const tr = el('tr');
+      const td = (cls) => { const d = el('td', cls); tr.append(d); return d; };
+      const s = td('nowrap'); const pill = el('span', 'st', r.status); pill.style.setProperty('--c', ST[r.status].color); s.append(pill);
+      const tR = td('res'); const nm = el('div', 'nm', r.name || '–'); if (r.id) nm.title = r.id; tR.append(nm, el('div', 'muted small', r.service));
+      if (vis.has('setting')) {
+        const t = td('setting'); t.append(el('div', null, r.setting));
+        if (r.current) t.append(el('div', 'cur', r.current));
+        if (r.target) t.append(el('div', 'tgt', `Target: ${r.target}`));
+      }
+      if (vis.has('finding')) {
+        const t = td('finding'); t.append(el('div', null, r.finding || '–'));
+        if (r.rec) t.append(el('div', 'rec', r.rec));
+        if (r.detail) t.append(el('div', 'muted small', r.detail));
+      }
+      if (vis.has('crypto')) {
+        const t = td('crypto');
+        if (r.alg) t.append(el('div', null, r.alg));
+        if (r.expires) { const past = r.expires.getTime() >= Y2031; t.append(el('div', r.expires.getTime() < META.now ? 'err' : past ? 'muted' : 'muted', `Expires ${fmtDate(r.expires)}${r.expires.getTime() < META.now ? ' (expired)' : ''}`)); }
+        else if (r.life === 'none') t.append(el('div', 'muted', 'No expiry date'));
+        if (r.tls13) t.append(el('div', 'muted', T13_LABEL[r.tls13] || r.tls13));
+        if (!t.childElementCount) { t.textContent = '–'; t.classList.add('muted'); }
+      }
+      if (vis.has('qr')) { const q = QRS.find(x => x.key === r.qr); td('qr').textContent = r.qr === 'none' ? '–' : (r.qrText || q.label); }
+      if (vis.has('scope')) {
+        const t = td('scope'); t.append(el('div', null, r.scope));
+        if (r.rg) t.append(el('div', 'muted', r.rg));
+        if (r.location) t.append(el('div', 'muted', r.location));
+      }
+      frag.append(tr);
+    });
+    if (!sorted.length) { const tr = el('tr'); const d = el('td', 'muted', 'No checks match the current filters.'); d.colSpan = visibleCols().length; tr.append(d); frag.append(tr); }
+    tb.append(frag);
+    const more = $('more'); more.replaceChildren();
+    if (sorted.length > pageSize) {
+      const b = el('button', null, 'Show more'); b.type = 'button';
+      b.addEventListener('click', () => { pageSize += 500; renderTable(rows); });
+      more.append(el('span', null, `Showing ${fmtInt.format(pageSize)} of ${fmtInt.format(sorted.length)}`), b);
+    }
+  }
+
+  function renderCoverage() {
+    const tb = $('covBody'); tb.replaceChildren();
+    SUBS.forEach(s => {
+      const tr = el('tr');
+      tr.append(el('td', null, s.name), el('td', null, s.area), el('td', 'num', fmtInt.format(s.checks)), el('td', 'num', fmtInt.format(s.open)));
+      const e = el('td', s.errors ? 'err' : 'muted'); e.textContent = s.errors ? s.errors.split(' | ').join('\n') : 'None'; e.style.whiteSpace = 'pre-line';
+      tr.append(e); tb.append(tr);
+    });
+    if (!SUBS.length) { const tr = el('tr'); const d = el('td', 'muted', 'No coverage rows in this CSV.'); d.colSpan = 5; tr.append(d); tb.append(tr); }
+    $('covSub').textContent = META.scope ? `${META.scope}. Checks that couldn't be read are listed as errors.` : 'Subscriptions and the Entra ID tenant included in the report, with any errors.';
+  }
+
+  // ----------------------------------------------------------- dropdowns --
+  function renderFacets(base) {
+    const host = $('facets');
+    const ae = document.activeElement;
+    const refocus = ae && host.contains(ae) ? { f: ae.dataset.f, v: ae.dataset.v, role: ae.dataset.role } : null;
+    host.replaceChildren();
+    FACETS.filter(f => f.when()).forEach(f => {
+      const d = el('details', 'facet' + (anySel(f.key) ? ' on' : ''));
+      d.dataset.f = f.key;
+      const sum = el('summary'); sum.dataset.f = f.key; sum.dataset.role = 'summary';
+      sum.append(document.createTextNode(f.label));
+      if (anySel(f.key)) sum.append(el('span', 'badge', String(SEL[f.key].size)));
+      d.append(sum);
+      if (openFacet === f.key) { d.open = true; d.append(facetPop(f, base)); }
+      d.addEventListener('toggle', () => {
+        if (d.open) { if (openFacet !== f.key) { openFacet = f.key; renderFacets(scoped()); focusIn(f.key); } }
+        else if (openFacet === f.key) openFacet = null;
+      });
+      host.append(d);
+    });
+    if (refocus) {
+      const sel = refocus.v != null ? `[data-f="${refocus.f}"][data-v="${CSS.escape(refocus.v)}"]` : `[data-role="${refocus.role}"][data-f="${refocus.f}"]`;
+      const t = host.querySelector(sel); if (t) t.focus();
+    }
+    const pop = host.querySelector('.facet-pop');
+    if (pop) { const b = pop.getBoundingClientRect(), over = b.right - (innerWidth - 8); if (over > 0) pop.style.left = `${-Math.min(over, b.left - 8)}px`; }
+  }
+  function focusIn(k) { const t = $('facets').querySelector(`.facet-pop [data-f="${k}"]`); if (t) t.focus(); }
+  function facetPop(f, base) {
+    const pop = el('div', 'facet-pop'); pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', f.label);
+    const rows = filtered(base, f.key);
+    const s = SEL[f.key] || new Map();
+    const tools = el('div', 'tools');
+    const nIn = ins(f.key).length, nOut = outs(f.key).length;
+    tools.append(el('span', null, s.size ? [nIn && `${nIn} included`, nOut && `${nOut} excluded`].filter(Boolean).join(' · ') : 'Click: include ✓ → exclude ✕ → off'));
+    if (s.size) { const c = el('button', null, 'Clear'); c.type = 'button'; c.dataset.f = f.key; c.dataset.role = 'clear'; c.addEventListener('click', () => clearFacet(f.key)); tools.append(c); }
+    pop.append(tools);
+    f.options(base).forEach(o => {
+      const n = rows.filter(r => f.test(r, o.key)).length;
+      const st = stateOf(f.key, o.key);
+      const b = el('button', 'opt' + (n ? '' : ' zero')); b.type = 'button';
+      b.dataset.f = f.key; b.dataset.v = o.key; b.dataset.state = st;
+      b.setAttribute('aria-label', `${o.label}: ${st === 'in' ? 'included' : st === 'out' ? 'excluded' : 'not filtered'}. Click to ${st === '' ? 'include' : st === 'in' ? 'exclude' : 'clear'}.`);
+      b.addEventListener('click', () => cycle(f.key, o.key));
+      const sw = el('span', 'sw'); if (o.color) sw.style.background = o.color;
+      const txt = el('span', 'txt', o.label); if (o.sub) txt.append(el('small', null, o.sub));
+      b.append(el('span', 'tri', st === 'in' ? '✓' : st === 'out' ? '✕' : ''), sw, txt, el('span', 'n', fmtInt.format(n)));
+      pop.append(b);
+    });
+    return pop;
+  }
+  function renderActive(base, list) {
+    const bar = $('activeBar'); bar.replaceChildren();
+    const n = activeCount();
+    bar.append(el('span', null, n ? `${fmtInt.format(list.length)} of ${fmtInt.format(base.length)} checks match` : `${fmtInt.format(base.length)} checks · pick filters above or click a chart`));
+    const chip = (text, cls, onRemove) => {
+      const c = el('span', 'focus-chip' + (cls ? ' ' + cls : ''), text);
+      const x = el('button', null, '×'); x.type = 'button'; x.setAttribute('aria-label', `Remove filter ${text}`);
+      x.addEventListener('click', onRemove); c.append(x); bar.append(c);
+    };
+    FACETS.filter(f => anySel(f.key)).forEach((f, fi) => {
+      if (fi) bar.append(el('span', 'conj', 'and'));
+      const inc = ins(f.key), exc = outs(f.key);
+      inc.forEach((v, i) => { if (i) bar.append(el('span', 'conj', 'or')); chip(`${f.label}: ${optionLabel(f.key, v)}`, '', () => setState(f.key, v, '')); });
+      exc.forEach((v, i) => { if (i || inc.length) bar.append(el('span', 'conj', 'and')); chip(`${f.label}: not ${optionLabel(f.key, v)}`, 'out', () => setState(f.key, v, '')); });
+    });
+    if (n) {
+      const c = el('button', 'linkbtn', 'Clear all'); c.type = 'button'; c.addEventListener('click', clearAll); bar.append(c);
+      const j = el('button', 'linkbtn', 'View list ↓'); j.type = 'button';
+      j.addEventListener('click', () => $('tblTitle').scrollIntoView({ behavior: 'smooth', block: 'start' })); bar.append(j);
+    }
+  }
+
+  function renderBanners() {
+    const host = $('banners'); host.replaceChildren();
+    const add = (msg) => { const d = el('div', 'banner'); d.append(el('span', 'ico', '!'), el('div', null, msg)); host.append(d); };
+    const denied = [...new Set(ALL.filter(r => r.status === 'Not checked' && /access denied|needs /i.test(r.finding)).map(r => (r.finding.match(/needs (.+?)(?:,| and network|$)/i) || [])[1]).filter(Boolean))];
+    if (denied.length) add(`Some checks couldn't be read because of missing permissions. Grant: ${denied.join('; ')}. They're listed as "Not checked".`);
+    if (!ALL.some(r => r.area === 'Entra ID')) add('No Entra ID checks in this report (it was run with -SkipEntra, or Entra could not be read).');
+    if (!ALL.some(r => r.area === 'Azure')) add('No Azure checks in this report (it was run with -SkipAzure).');
+    if (ALL.some(r => /Skipped \(-SkipDetailChecks\)/.test(r.finding))) add('The report was run with -SkipDetailChecks: App Service, database, Front Door and Key Vault detail checks are listed as "Not checked".');
+  }
+
+  function render() {
+    if (!ALL.length) return;
+    hideTip();
+    const base = scoped();
+    renderFacets(base);
+    renderTiles(base);
+    renderServices(filtered(base, 'service'));
+    renderLife(filtered(base, 'life'));
+    renderSegs(base);
+    const list = filtered(base);
+    renderActive(base, list);
+    $('tblTitle').textContent = activeCount() ? 'Filtered checks' : 'All checks';
+    const c = statusCounts(list);
+    $('tblSub').textContent = `${fmtInt.format(list.length)} of ${fmtInt.format(base.length)} checks · ` + STATUSES.filter(s => c[s.key]).map(s => `${fmtInt.format(c[s.key])} ${s.label.toLowerCase()}`).join(', ');
+    pageSize = 200;
+    lastList = list;
+    renderTable(list);
+  }
+
+  // -------------------------------------------------------------- export ---
+  function exportRows() {
+    if (!lastList.length) return;
+    const cols = Object.keys(lastList[0].raw);
+    const esc = (v) => /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+    const lines = [cols.map(esc).join(',')];
+    lastList.forEach(r => lines.push(cols.map(c => esc(r.raw[c] ?? '')).join(',')));
+    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = activeCount() ? 'pq-readiness-filtered.csv' : 'pq-readiness.csv';
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // -------------------------------------------------------------- sample ---
+  function sampleCsv() {
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const pick = (a) => a[Math.floor(rnd() * a.length)];
+    const now = Date.UTC(2026, 11, 5, 9, 0, 0);
+    const iso = (t) => new Date(t).toISOString().slice(0, 19) + 'Z';
+    const KEX = 'Key exchange: harvest now, decrypt later', SIG = 'Signatures: forgery once RSA / ECC breaks', SYM = 'Symmetric: quantum-resistant at 256 bits';
+    const TLS = 'TLS (data in transit)', VPN = 'VPN / IPsec', KC = 'Keys & certificates', FC = 'Federation & certificate-based auth';
+    const subs = [['3f1c2a10-0000-4000-8000-000000000001', 'Production'], ['3f1c2a10-0000-4000-8000-000000000002', 'Development'], ['3f1c2a10-0000-4000-8000-000000000003', 'Shared services'], ['3f1c2a10-0000-4000-8000-000000000004', 'Data platform']];
+    const locs = ['uksouth', 'ukwest', 'westeurope', 'northeurope'];
+    const head = ['RecordType', 'Area', 'Category', 'Service', 'ResourceName', 'Setting', 'CurrentValue', 'Target', 'Status', 'Tls13Minimum', 'MinTls', 'QuantumRisk', 'Algorithm', 'Expires', 'Finding', 'Recommendation', 'Detail', 'ResourceGroup', 'SubscriptionId', 'SubscriptionName', 'Location', 'ResourceId', 'ChecksMade', 'OpenItems', 'Errors', 'Scope', 'ReportGeneratedUtc'];
+    const rows = [], stats = {};
+    subs.forEach(s => stats[s[0]] = { c: 0, o: 0, e: [] }); stats.entra = { c: 0, o: 0, e: [] };
+    const add = (o) => {
+      const st = stats[o.sub ? o.sub[0] : 'entra']; st.c++; if (o.Status !== 'Ready') st.o++;
+      if (o.Status === 'Not checked' && st.e.length < 5) st.e.push(`${o.ResourceName}: ${o.Finding}`);
+      rows.push(head.map(h => ({ RecordType: 'Check', Area: o.sub ? 'Azure' : 'Entra ID', SubscriptionId: o.sub ? o.sub[0] : '', SubscriptionName: o.sub ? o.sub[1] : '', ReportGeneratedUtc: iso(now) }[h] ?? o[h] ?? '')));
+    };
+    const res = (type, name) => {
+      const sub = pick(subs), rg = `rg-${pick(['web', 'data', 'net', 'app', 'shared', 'int'])}-${pick(['prd', 'dev', 'uat'])}`;
+      return { sub, ResourceName: name, ResourceGroup: rg, Location: pick(locs), ResourceId: `/subscriptions/${sub[0]}/resourceGroups/${rg}/providers/${type}/${name}` };
+    };
+    const tlsRow = (r, service, setting, min13, v, opts = {}) => {
+      const shown = v == null ? `not set (defaults to TLS ${opts.def.toFixed(1)})` : v === 0 ? 'none (any version)' : `TLS ${v.toFixed(1)}`;
+      const n = v == null ? opts.def : v;
+      let st, f, rec = '';
+      if (n < 1.2) { st = 'Urgent'; f = `Allows ${n === 0 ? 'any TLS version' : 'TLS ' + n.toFixed(1)}: old, weak protocol versions`; rec = 'Raise the minimum TLS version to 1.2 now (check client compatibility first); TLS 1.0 / 1.1 are deprecated and broken by known attacks.'; }
+      else if (n >= 1.3) { st = 'Ready'; f = 'Requires TLS 1.3: ready for post-quantum (hybrid ML-KEM) key exchange as it is rolled out'; }
+      else if (min13 === 'Yes') { st = 'Plan'; f = `TLS 1.2 minimum; ${service} can require TLS 1.3`; rec = 'Move the minimum to TLS 1.3 once your clients support it: post-quantum key exchange is only being added to TLS 1.3, and a 1.2 minimum lets clients fall back to classical-only key exchange.'; }
+      else if (min13 === 'No') { st = 'Ready'; f = `TLS 1.2 minimum: the highest minimum ${service} currently offers`; rec = 'Keep TLS 1.2 as the minimum; move to 1.3 when the service offers it.'; }
+      else { st = 'Plan'; f = 'TLS 1.2 minimum'; rec = 'Check whether the service now offers a TLS 1.3 minimum (newer API versions add it) and plan to require 1.3 once clients support it.'; }
+      add({ ...r, Category: TLS, Service: service, Setting: setting, CurrentValue: shown, Target: min13 === 'Yes' ? 'TLS 1.3' : 'TLS 1.2+ (1.3 when offered)', Status: st, Tls13Minimum: min13, MinTls: n === 0 ? '0' : n.toFixed(1), QuantumRisk: KEX, Finding: f, Recommendation: rec });
+    };
+    const ver = (p) => { const x = rnd(); return x < p[0] ? 1.0 : x < p[0] + p[1] ? 1.2 : 1.3; };
+    const keyRow = (r, service, setting, alg, size, sig, years, extra = {}) => {
+      const exp = years == null ? null : now + years * 365.25 * 86400000;
+      const bits = alg === 'RSA' ? (size >= 3072 ? 128 : size >= 2048 ? 112 : 80) : (size >= 384 ? 192 : 128);
+      const desc = `${alg} ${alg === 'EC' ? 'P-' + size : size}`;
+      const et = exp ? `expires ${iso(exp).slice(0, 10)}` : 'no expiry date';
+      let st, f, rec;
+      if (/sha1/i.test(sig)) { st = 'Urgent'; f = `Signed with ${sig} (broken hash), ${et}`; rec = 'Replace it with one signed with SHA-256 or stronger.'; }
+      else if (bits < 112) { st = 'Urgent'; f = `${desc} is below today's minimum (112-bit security), ${et}`; rec = 'Replace it with RSA 3072+ or EC P-384 now.'; }
+      else if (bits === 112) { if (!exp || exp >= Y2031) { st = 'Action'; f = `${desc} (${et}): RSA-2048-class keys are deprecated after 2030 (NIST IR 8547)`; rec = 'Replace with RSA 3072+ or EC P-384 before 2030, then move to post-quantum algorithms when supported.'; } else { st = 'Plan'; f = `${desc}, ${et} (before the 2030 deprecation)`; rec = 'When renewing, use RSA 3072+ or EC P-384 (or ML-DSA once supported).'; } }
+      else if (!exp || exp >= Y2036) { st = 'Plan'; f = `${desc} (${et}): strong today, but all RSA / ECC is disallowed after 2035 (NIST IR 8547)`; rec = 'Rotate before 2035 and plan the move to post-quantum algorithms (ML-DSA / ML-KEM) when Azure supports them.'; }
+      else { st = 'Ready'; f = `${desc}, ${et}: strongest classical option, retired before the 2035 cut-off`; rec = 'Move to post-quantum algorithms (ML-DSA / ML-KEM) at renewal once supported.'; }
+      add({ ...r, Category: extra.cat || KC, Service: service, Setting: setting, CurrentValue: desc, Target: 'RSA 3072+ / EC P-384, SHA-256+', Status: st, QuantumRisk: SIG, Algorithm: sig ? `${desc}, ${sig}` : desc, Expires: exp ? iso(exp) : '', Finding: f, Recommendation: rec, Detail: extra.detail || '' });
+    };
+    const N = (k) => Math.round(k * (0.8 + rnd() * 0.4));
+    for (let i = 0; i < N(26); i++) {
+      const fn = rnd() < 0.35, name = `${fn ? 'func' : 'app'}-${pick(['orders', 'portal', 'api', 'billing', 'hr', 'search', 'notify', 'intranet', 'reports'])}-${i}`;
+      const r = res('Microsoft.Web/sites', name), svc = fn ? 'Function App' : 'App Service';
+      if (rnd() < 0.12) add({ ...r, Category: TLS, Service: svc, Setting: 'HTTPS only', CurrentValue: 'Off', Target: 'On', Status: 'Urgent', QuantumRisk: KEX, Finding: 'Accepts plain HTTP (unencrypted)', Recommendation: 'Turn on HTTPS Only.' });
+      else add({ ...r, Category: TLS, Service: svc, Setting: 'HTTPS only', CurrentValue: 'On', Target: 'On', Status: 'Ready', Finding: 'HTTP is redirected to HTTPS' });
+      const v = rnd() < 0.5 ? null : ver([0.15, 0.6]);
+      tlsRow(r, svc, 'Minimum TLS (site)', 'Yes', v, { def: 1.2 });
+      tlsRow(r, svc, 'Minimum TLS (SCM / Kudu)', 'Yes', rnd() < 0.7 ? null : ver([0.2, 0.7]), { def: 1.2 });
+      const ft = rnd();
+      add({ ...r, Category: TLS, Service: svc, Setting: 'FTP state', CurrentValue: ft < 0.15 ? 'FTP and FTPS' : ft < 0.6 ? 'FTPS only' : 'Disabled', Target: 'Disabled', Status: ft < 0.15 ? 'Urgent' : 'Ready',
+        Finding: ft < 0.15 ? 'Plain FTP allowed: credentials and files sent unencrypted' : ft < 0.6 ? 'Only encrypted FTPS allowed' : 'FTP disabled', Recommendation: ft < 0.15 ? "Set FTP state to FTPS only, or Disabled if FTP deployment isn't used." : ft < 0.6 ? "Disable FTP/FTPS entirely if deployments don't use it." : '' });
+    }
+    for (let i = 0; i < N(9); i++) { const r = res('Microsoft.Sql/servers', `sql-${pick(['core', 'crm', 'erp', 'dw', 'app'])}-${i}`); tlsRow(r, 'Azure SQL server', 'Minimal TLS version', 'Yes', rnd() < 0.15 ? 0 : ver([0.1, 0.75]), { def: 0 }); }
+    for (let i = 0; i < N(5); i++) { const r = res('Microsoft.DBforPostgreSQL/flexibleServers', `pg-${i}`); tlsRow(r, 'PostgreSQL flexible server', 'ssl_min_protocol_version', 'Yes', ver([0, 0.8]), {}); }
+    for (let i = 0; i < N(4); i++) { const r = res('Microsoft.DBforMySQL/flexibleServers', `mysql-${i}`); tlsRow(r, 'MySQL flexible server', 'tls_version', 'Yes', ver([0.1, 0.8]), {});
+      if (rnd() < 0.2) add({ ...r, Category: TLS, Service: 'MySQL flexible server', Setting: 'require_secure_transport', CurrentValue: 'OFF', Target: 'ON', Status: 'Urgent', QuantumRisk: KEX, Finding: 'Unencrypted connections allowed', Recommendation: 'Set require_secure_transport to ON.' }); }
+    for (let i = 0; i < N(34); i++) { const r = res('Microsoft.Storage/storageAccounts', `st${pick(['logs', 'data', 'backup', 'web', 'func', 'diag'])}${(1000 + i * 37) % 9000}`); const x = rnd();
+      tlsRow(r, 'Storage account', 'Minimum TLS version', 'Check', x < 0.1 ? null : x < 0.25 ? 1.0 : 1.2, { def: 1.0 });
+      if (rnd() < 0.06) add({ ...r, Category: TLS, Service: 'Storage account', Setting: 'Secure transfer required', CurrentValue: 'Disabled', Target: 'Enabled', Status: 'Urgent', QuantumRisk: KEX, Finding: 'Accepts unencrypted HTTP / SMB', Recommendation: 'Enable "Secure transfer required".' }); }
+    for (let i = 0; i < N(4); i++) { const r = res('Microsoft.Cache/Redis', `redis-${i}`); tlsRow(r, 'Azure Cache for Redis', 'Minimum TLS version', 'No', rnd() < 0.25 ? 1.0 : 1.2, {}); }
+    for (let i = 0; i < N(6); i++) { const eh = rnd() < 0.5, r = res(eh ? 'Microsoft.EventHub/namespaces' : 'Microsoft.ServiceBus/namespaces', `${eh ? 'evh' : 'sb'}-${i}`); tlsRow(r, eh ? 'Event Hubs namespace' : 'Service Bus namespace', 'Minimum TLS version', 'Check', rnd() < 0.15 ? 1.0 : 1.2, {}); }
+    for (let i = 0; i < N(4); i++) { const r = res('Microsoft.DocumentDB/databaseAccounts', `cosmos-${i}`); tlsRow(r, 'Cosmos DB account', 'Minimal TLS version', 'Check', rnd() < 0.1 ? 1.0 : 1.2, {}); }
+    for (let i = 0; i < N(4); i++) {
+      const r = res('Microsoft.Network/applicationGateways', `agw-${pick(['public', 'internal', 'api'])}-${i}`); const x = rnd();
+      const [cur, min, st, f, t13] = x < 0.2 ? ['AppGwSslPolicy20150501', '1.0', 'Urgent', 'Policy allows TLS 1.0', 'Yes'] : x < 0.45 ? ['not set (service default)', '1.0', 'Action', 'No TLS policy set: older gateways default to AppGwSslPolicy20150501 (TLS 1.0, no TLS 1.3)', 'Yes']
+        : x < 0.7 ? ['AppGwSslPolicy20170401S', '1.2', 'Action', "TLS 1.2 only: this policy can't negotiate TLS 1.3, so post-quantum key exchange can't be used", 'Yes'] : x < 0.9 ? ['AppGwSslPolicy20220101S', '1.2', 'Plan', 'TLS 1.3 negotiated, TLS 1.2 still allowed', 'Yes'] : ['CustomV2, minimum TLSv1_3', '1.3', 'Ready', 'Requires TLS 1.3', 'Yes'];
+      add({ ...r, Category: TLS, Service: 'Application Gateway', Setting: 'TLS policy (default)', CurrentValue: cur, Target: 'CustomV2, TLSv1_3', Status: st, Tls13Minimum: t13, MinTls: min, QuantumRisk: KEX, Finding: f, Recommendation: st === 'Ready' ? '' : 'Switch to AppGwSslPolicy20220101S or a CustomV2 policy (TLS 1.3 enabled).', Detail: 'SKU tier: WAF_v2' });
+    }
+    { const r = res('Microsoft.Network/frontDoors', 'fd-classic-web'); add({ ...r, Category: TLS, Service: 'Front Door (classic)', Setting: 'Minimum TLS (www.contoso.com)', CurrentValue: 'TLS 1.2', Target: 'Migrate to Standard / Premium', Status: 'Action', Tls13Minimum: 'No', MinTls: '1.2', QuantumRisk: KEX, Finding: 'TLS 1.2 minimum: the highest minimum Front Door (classic) currently offers', Recommendation: 'Front Door (classic) is being retired: migrate to Front Door Standard / Premium (TLS 1.3 supported).' }); }
+    for (let i = 0; i < N(5); i++) { const r = res('Microsoft.Cdn/profiles', 'afd-global'); tlsRow({ ...r, ResourceName: 'afd-global' }, 'Front Door', `Minimum TLS (${pick(['shop', 'www', 'api', 'login', 'docs'])}${i}.contoso.com)`, 'Check', rnd() < 0.1 ? 1.0 : 1.2, {}); }
+    for (let i = 0; i < N(3); i++) {
+      const r = res('Microsoft.ApiManagement/service', `apim-${i}`), x = rnd();
+      ['client side', 'backend'].forEach(side => add({ ...r, Category: TLS, Service: 'API Management', Setting: `Old protocols (${side})`, Target: 'Disabled', Tls13Minimum: 'No', QuantumRisk: KEX,
+        ...(x < 0.3 ? { CurrentValue: 'Enabled: Tls10, Tls11', Status: 'Urgent', MinTls: '1.0', Finding: `Old protocols enabled (${side})`, Recommendation: `Disable Tls10, Tls11 on the ${side} (Protocols + ciphers blade).` }
+          : x < 0.6 ? { CurrentValue: 'Not set: Ssl30, Tls10, Tls11', Status: 'Action', Finding: `TLS 1.0 / 1.1 not explicitly disabled (${side}): older instances enable them by default`, Recommendation: 'Set them to disabled explicitly.' }
+          : { CurrentValue: 'TLS 1.0 / 1.1 / SSL 3.0 disabled', Status: 'Ready', MinTls: '1.2', Finding: `Only TLS 1.2+ (${side}); the minimum can't be raised to 1.3 in API Management` }) }));
+      if (x < 0.2) add({ ...r, Category: TLS, Service: 'API Management', Setting: '3DES cipher', CurrentValue: 'Enabled', Target: 'Disabled', Status: 'Urgent', QuantumRisk: SYM, Finding: 'Triple-DES cipher enabled (weak, 64-bit block)', Recommendation: 'Disable the TripleDes168 cipher.' });
+    }
+    // VPN
+    const vpnSub = subs[2];
+    const vr = (type, name) => ({ ...res(type, name), sub: vpnSub, ResourceId: `/subscriptions/${vpnSub[0]}/resourceGroups/rg-hub-net/providers/${type}/${name}`, ResourceGroup: 'rg-hub-net' });
+    [['cn-london-dc', 'IKEv2', 'default'], ['cn-paris-office', 'IKEv2', 'weak'], ['cn-legacy-branch', 'IKEv1', 'default'], ['cn-azure-dr', 'IKEv2', 'strong'], ['cn-partner-x', 'IKEv2', 'mid'], ['cn-datacentre-2', 'IKEv2', 'default']].forEach(([n, p, pol]) => {
+      const r = vr('Microsoft.Network/connections', n);
+      if (p === 'IKEv1') add({ ...r, Category: VPN, Service: 'VPN connection', Setting: 'IKE version', CurrentValue: 'IKEv1', Target: 'IKEv2', Status: 'Urgent', QuantumRisk: KEX, Finding: 'IKEv1: legacy protocol', Recommendation: 'Move the connection to IKEv2 (and set a custom IPsec / IKE policy).' });
+      const P = { default: [`Default policy (${p})`, 'Action', 'Default IPsec / IKE proposals: weaker options (e.g. DH group 2, SHA-1, AES-128) stay acceptable for compatibility', 'Set a custom IPsec / IKE policy: IKE AES256 / GCMAES256, SHA384, DHGroup24 or ECP384, IPsec GCMAES256, PFS24 or ECP384.'],
+        weak: ['ikeEncryption=AES128, ikeIntegrity=SHA1, dhGroup=DHGroup2, ipsecEncryption=AES128, ipsecIntegrity=SHA1, pfsGroup=None', 'Urgent', 'Weak algorithms: ikeIntegrity SHA1, ipsecIntegrity SHA1, dhGroup DHGroup2, pfsGroup None', 'Use AES256 / GCMAES256, SHA256+ (SHA384), DHGroup24 or ECP384 and PFS24 or ECP384.'],
+        mid: ['ikeEncryption=AES256, ikeIntegrity=SHA256, dhGroup=DHGroup14, ipsecEncryption=GCMAES128, ipsecIntegrity=GCMAES128, pfsGroup=PFS2048', 'Action', 'Below the strongest options: ipsecEncryption GCMAES128, dhGroup DHGroup14, pfsGroup PFS2048', 'Move to AES-256 (GCMAES256) and DHGroup24 / ECP384 for IKE and PFS: AES-256 stays quantum-resistant.'],
+        strong: ['ikeEncryption=GCMAES256, ikeIntegrity=SHA384, dhGroup=DHGroup24, ipsecEncryption=GCMAES256, ipsecIntegrity=GCMAES256, pfsGroup=ECP384', 'Ready', 'Strongest IPsec / IKE options Azure offers', 'Watch for post-quantum key exchange (ML-KEM in IKEv2) support in Azure VPN Gateway.'] }[pol];
+      add({ ...r, Category: VPN, Service: 'VPN connection', Setting: 'IPsec / IKE policy', CurrentValue: P[0], Target: 'GCMAES256, SHA384, DHGroup24/ECP384', Status: P[1], QuantumRisk: KEX, Finding: P[2], Recommendation: P[3] });
+    });
+    { const r = vr('Microsoft.Network/virtualNetworkGateways', 'vgw-hub');
+      add({ ...r, Category: VPN, Service: 'VPN gateway', Setting: 'Point-to-site protocols', CurrentValue: 'SSTP, IkeV2', Target: 'OpenVPN / IKEv2', Status: 'Plan', QuantumRisk: KEX, Finding: 'SSTP (Windows-only, older TLS stack) enabled', Recommendation: 'Prefer OpenVPN or IKEv2 for point-to-site.' });
+      keyRow(r, 'VPN gateway', 'P2S root certificate P2SRootCert', 'RSA', 2048, 'sha256RSA', 9, { detail: 'CN=P2SRootCert' }); }
+    // Key Vault
+    for (let i = 0; i < N(8); i++) {
+      const vault = `kv-${pick(['app', 'data', 'platform', 'certs', 'cmk'])}-${i}`, r = res('Microsoft.KeyVault/vaults', vault);
+      const k = 1 + Math.floor(rnd() * 4);
+      for (let j = 0; j < k; j++) {
+        const x = rnd(), hsm = rnd() < 0.3;
+        if (x < 0.15) add({ ...r, ResourceName: `${vault}/cmk-aes-${j}`, Category: KC, Service: 'Key Vault key', Setting: 'Key type and size', CurrentValue: 'oct 256', Target: 'RSA 3072+ / EC P-384 (ML-KEM / ML-DSA when supported)', Status: 'Ready', QuantumRisk: SYM, Algorithm: 'oct-HSM 256', Finding: 'Symmetric (AES) key: 256-bit keys stay quantum-resistant', Detail: 'HSM-backed' });
+        else { const [alg, size] = x < 0.6 ? ['RSA', 2048] : x < 0.75 ? ['RSA', 3072] : x < 0.8 ? ['RSA', 1024] : ['EC', pick([256, 384])];
+          keyRow({ ...r, ResourceName: `${vault}/${pick(['signing', 'cmk', 'jwt', 'encrypt', 'sql-tde'])}-${j}` }, 'Key Vault key', 'Key type and size', alg, size, '', rnd() < 0.5 ? null : 1 + Math.floor(rnd() * 12), { detail: hsm ? 'HSM-backed' : 'software-protected' }); }
+      }
+      if (rnd() < 0.5) { const c = 1 + Math.floor(rnd() * 3); for (let j = 0; j < c; j++) keyRow({ ...r, ResourceName: `${vault}/${pick(['www', 'api', 'portal', 'mtls'])}-cert-${j}` }, 'Key Vault certificate', 'Certificate key and signature', 'RSA', rnd() < 0.8 ? 2048 : 4096, rnd() < 0.08 ? 'sha1RSA' : 'sha256RSA', rnd() * 2 + 0.2, { detail: 'CN=www.contoso.com, auto-renews' }); }
+      if (i === 3) add({ ...r, Category: KC, Service: 'Key Vault', Setting: 'Certificates', Status: 'Not checked', Finding: "Couldn't list certificates: access denied: needs Key Vault Reader (RBAC) or a list/get certificates access policy, and network access to the vault" });
+    }
+    // Entra ID
+    const apps = ['Payroll API', 'HR Sync Daemon', 'Build Pipeline', 'Backup Agent', 'Data Export', 'Terraform', 'Monitoring Collector', 'Partner Integration', 'Reporting Service', 'Doc Signing'];
+    apps.forEach(a => keyRow({ ResourceName: a }, 'App registration', 'Authentication certificate', rnd() < 0.85 ? 'RSA' : 'EC', rnd() < 0.7 ? 2048 : 4096, rnd() < 0.1 ? 'sha1RSA' : 'sha256RSA', rnd() < 0.2 ? -0.3 : 0.5 + rnd() * 6, { detail: `AppId ${Math.floor(rnd() * 1e8)}` }));
+    ['Salesforce', 'ServiceNow', 'Workday', 'Zoom', 'Slack', 'DocuSign', 'Atlassian Cloud', 'Box', 'Miro', 'Tableau', 'Smartsheet', 'GitHub Enterprise'].forEach(a => {
+      keyRow({ ResourceName: a }, 'Enterprise app', 'SAML / token signing certificate', 'RSA', 2048, 'sha256RSA', 0.4 + rnd() * 2.6, { detail: 'CN=Microsoft Azure Federated SSO Certificate (self-signed)' });
+      const last = rows[rows.length - 1]; last[head.indexOf('Recommendation')] += ' Entra creates 2048-bit SAML signing certificates; renew with a longer key if the application supports it, and confirm it signs with SHA-256 (not SHA-1).';
+    });
+    keyRow({ ResourceName: 'contoso.com' }, 'Federated domain', 'Token signing certificate', 'RSA', 2048, 'sha256RSA', 0.8, { cat: FC, detail: 'Issuer URI http://sts.contoso.com/adfs/services/trust; protocol wsFed' });
+    keyRow({ ResourceName: 'contoso.com' }, 'Federated domain', 'Next token signing certificate', 'RSA', 2048, 'sha256RSA', 6, { cat: FC, detail: 'Issuer URI http://sts.contoso.com/adfs/services/trust; protocol wsFed' });
+    keyRow({ ResourceName: 'Contoso Root CA' }, 'CBA certificate authority', 'Root CA (Tenant CA store)', 'RSA', 4096, 'sha256RSA', 14, { cat: FC, detail: 'CN=Contoso Root CA' });
+    keyRow({ ResourceName: 'Contoso Issuing CA 01' }, 'CBA certificate authority', 'Intermediate CA (Tenant CA store)', 'RSA', 2048, 'sha256RSA', 6, { cat: FC, detail: 'CN=Contoso Issuing CA 01' });
+    keyRow({ ResourceName: 'Contoso Issuing CA 02' }, 'CBA certificate authority', 'Intermediate CA (Tenant CA store)', 'EC', 384, 'sha384ECDSA', 7, { cat: FC, detail: 'CN=Contoso Issuing CA 02' });
+    // Coverage rows
+    const scope = `All ${subs.length} subscription(s) in the tenant`;
+    const covRow = (area, id, name, st) => head.map(h => ({ RecordType: 'Subscription', Area: area, SubscriptionId: area === 'Azure' ? id : '', SubscriptionName: name, ResourceId: area === 'Azure' ? `/subscriptions/${id}` : 'tenant/contoso', ChecksMade: String(st.c), OpenItems: String(st.o), Errors: st.e.join(' | '), Scope: scope, ReportGeneratedUtc: iso(now) }[h] ?? ''));
+    subs.forEach(s => rows.push(covRow('Azure', s[0], s[1], stats[s[0]])));
+    rows.push(covRow('Entra ID', '', 'Entra ID tenant', stats.entra));
+    const esc = (v) => /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+    return [head, ...rows].map(r => r.map(v => esc(String(v))).join(',')).join('\r\n');
+  }
+
+  // --------------------------------------------------------------- wiring --
+  function readFile(f) { if (!f) return; const rd = new FileReader(); rd.onload = () => load(String(rd.result), f.name); rd.readAsText(f); }
+  $('btnLoad').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', e => { readFile(e.target.files[0]); e.target.value = ''; });
+  $('btnSample').addEventListener('click', () => load(sampleCsv(), 'Sample data'));
+  $('btnExport').addEventListener('click', exportRows);
+  $('fHideReady').addEventListener('change', render);
+  document.addEventListener('click', e => { const cm = $('colsMenu'); if (cm.open && !e.target.closest('#colsMenu')) cm.open = false; });
+  document.addEventListener('click', e => { if (openFacet && !e.target.closest('details.facet')) { openFacet = null; render(); } });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && openFacet) { const k = openFacet; openFacet = null; render(); const s = $('facets').querySelector(`summary[data-f="${k}"]`); if (s) s.focus(); }
+  });
+  let searchT; $('fSearch').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(render, 150); });
+  ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || e.target === document.documentElement) $('drop').classList.remove('over'); }));
+  document.addEventListener('drop', e => readFile(e.dataTransfer.files[0]));
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (ALL.length) render(); }, 120); });
+  // Hosted mode: the reporting portal opens this page with ?src=/api/... to load a stored report.
+  // Only same-origin /api/ paths are accepted.
+  (() => {
+    const qs = new URLSearchParams(location.search);
+    const src = qs.get('src');
+    if (!src || !/^\/api\/[\w\-\/.]+$/.test(src)) return;
+    const msg = document.querySelector('#drop strong');
+    if (msg) msg.textContent = 'Loading report…';
+    fetch(src, { credentials: 'same-origin', cache: 'no-store' })
+      .then(async r => {
+        if (r.ok) return r.text();
+        let detail = `${r.status} ${r.statusText}`;
+        try { const j = await r.json(); if (j && j.error) detail = j.error; } catch (_) { /* not JSON */ }
+        throw new Error(detail);
+      })
+      .then(text => load(text, qs.get('label') || 'Latest report'))
+      .catch(e => { if (msg) msg.textContent = e.message; });
+  })();
+})();
+</script>
+</body>
+</html>

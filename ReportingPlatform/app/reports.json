@@ -45,6 +45,15 @@
       "parameters": {}
     },
     {
+      "id": "pq-readiness",
+      "title": "Post-quantum readiness",
+      "description": "TLS versions, VPN / IPsec settings, and key and certificate strength across Azure and Entra ID, rated for the move to post-quantum cryptography (TLS 1.3, NIST 2030 / 2035 deadlines).",
+      "script": "Azure/Get-PostQuantumReadinessReport.ps1",
+      "dashboard": "Azure/PostQuantumReadinessDashboard.html",
+      "auth": "managedIdentityParameter",
+      "parameters": {}
+    },
+    {
       "id": "auth-methods",
       "title": "Authentication methods",
       "description": "Registered sign-in methods per user and how strong they are.",

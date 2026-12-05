@@ -145,6 +145,71 @@ action, filterable by subscription, severity, category and search, with **Export
 
 ---
 
+# Post-quantum readiness report
+
+How ready your Azure resources and Entra ID tenant are for post-quantum cryptography: which
+endpoints still accept old TLS versions or can't use TLS 1.3, how VPNs are set up, and which keys
+and certificates are too weak or outlive NIST's deadlines. Each check gets a rating and what to do.
+
+Why it matters: a large enough quantum computer will break RSA and elliptic-curve cryptography.
+
+* **Key exchange (most urgent).** Traffic recorded today can be decrypted later, once its key
+  exchange can be broken ("harvest now, decrypt later"). Post-quantum key exchange (hybrid ML-KEM)
+  is only being added to **TLS 1.3**, so TLS 1.3 everywhere is the first step.
+* **Signatures and certificates.** RSA / ECDSA keys and certificates move to post-quantum
+  algorithms (ML-DSA) as Azure and Entra support them. NIST IR 8547 deprecates RSA-2048-class
+  (112-bit) keys after 2030 and disallows all RSA / ECC after 2035.
+* **Symmetric encryption** (AES-256) and SHA-256+ stay safe.
+
+## 1. Generate the CSV
+
+```powershell
+Connect-AzAccount -TenantId contoso.onmicrosoft.com
+.\Get-PostQuantumReadinessReport.ps1 -OutputPath .\pqc.csv                                    # every subscription + Entra ID
+.\Get-PostQuantumReadinessReport.ps1 -ManagementGroupId mg-landingzones -OutputPath .\pqc.csv  # one management group
+.\Get-PostQuantumReadinessReport.ps1 -SkipEntra -IncludeKeyVaultCertificates -OutputPath .\pqc.csv
+```
+
+You need **Reader** on the scope, and for the Entra checks `Application.Read.All` plus
+`Directory.Read.All` (or `Domain.Read.All` and `Organization.Read.All`), as the signed-in account
+(the Az sign-in's Graph token is used). Anything that can't be read is listed as **Not checked**
+with the permission it needs. `-IncludeKeyVaultCertificates` also reads each vault's certificates
+(data plane: Key Vault Reader or a list/get access policy, and network access to the vault).
+`-SkipAzure` / `-SkipEntra` run one half; `-SkipDetailChecks` skips the per-resource calls. Nothing
+is changed.
+
+| Area | What it checks |
+|---|---|
+| App Service / Functions | minimum TLS (site and Kudu), HTTPS only, FTP state, minimum cipher suite |
+| Azure SQL, SQL MI, PostgreSQL / MySQL flexible | minimum TLS version, `require_secure_transport` |
+| Application Gateway | TLS policy and per-listener SSL profiles (can it negotiate / require TLS 1.3?), v1 SKUs |
+| Front Door / CDN | custom domain minimum TLS; classic Front Door (retiring) |
+| Storage, Redis, Event Hubs, Service Bus, Cosmos DB, IoT Hub | minimum TLS, secure transfer, non-TLS ports |
+| API Management | SSL 3.0 / TLS 1.0 / 1.1 on client and backend sides, 3DES |
+| VPN connections and gateways | IKEv1, default vs custom IPsec / IKE policies (ciphers, integrity, DH / PFS groups), Basic SKU, SSTP, point-to-site root certificates |
+| Key Vault | keys: type, size / curve, expiry, rotation policy; optionally certificates: key, signature algorithm, expiry, auto-renewal |
+| Entra ID | app registration and enterprise app certificates (including SAML signing), federated domain token signing certificates, certificate-based authentication CAs |
+
+Ratings: **Urgent** – weak today (TLS 1.0 / 1.1, unencrypted access, SHA-1 or sub-2048-bit keys,
+IKEv1, DES / MD5 / DH group 1–2); **Action** – works today but is deprecated before quantum-safe
+replacements arrive (RSA-2048 / P-256-class keys valid past 2030, TLS policies that can't use TLS
+1.3, default VPN policies); **Plan** – fine today, plan the next step (require TLS 1.3 where the
+service offers it, renew with stronger keys before 2035); **Ready** – the best the service offers
+today. Where a service can't require TLS 1.3 yet, a TLS 1.2 minimum is rated Ready.
+
+## 2. View it
+
+Open `PostQuantumReadinessDashboard.html` and drop the CSV onto it (or **Sample data** for a demo).
+A readiness score, tiles for each rating, endpoints accepting TLS below 1.2 or requiring 1.3, and
+keys / certificates valid past 2030; status by service; key and certificate lifetimes against the
+2030 / 2035 deadlines; minimum TLS versions, TLS 1.3 availability, quantum risk and area breakdowns;
+the checks table (setting, current value and target, finding and recommendation, algorithm and
+expiry) with a Columns menu; and coverage per subscription with any errors. Filters work like the
+other dashboards: click once to include, again to exclude, values in one filter are OR'd and
+filters are AND'd. **Export these rows** saves the filtered checks.
+
+---
+
 ## Running on a schedule
 
 These reports can be run automatically and published in a private, Entra-protected portal: see [ReportingPlatform](../ReportingPlatform/README.md).

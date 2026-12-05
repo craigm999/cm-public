@@ -393,7 +393,7 @@ Write-Host 'Retrieving subscriptions...' -ForegroundColor Cyan
 $subs = @(Invoke-RestPaged -Uri "$Arm/subscriptions?api-version=2022-12-01" |
     Where-Object { (Get-Prop $_ 'tenantId') -eq $TenantId -and (Get-Prop $_ 'state') -in 'Enabled', 'PastDue', 'Warned' })
 if ($ManagementGroupId) {
-    $inMg = @(Invoke-Arg -Query "resourcecontainers | where type =~ 'microsoft.resources/subscriptions' | project subscriptionId" -ManagementGroup $ManagementGroupId |
+    $inMg = @((Invoke-Arg -Query "resourcecontainers | where type =~ 'microsoft.resources/subscriptions' | project subscriptionId" -ManagementGroup $ManagementGroupId) |
         ForEach-Object { [string]$_.subscriptionId })
     $subs = @($subs | Where-Object { $_.subscriptionId -in $inMg })
 }
