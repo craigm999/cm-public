@@ -57,6 +57,21 @@ Copilot Studio puts on their service principals (`AgentCreatedBy:CopilotStudio`,
 "Power Virtual Agents" / "Copilot Studio". They are marked in the `IsCopilotStudio` column, or
 left out entirely with `-ExcludeCopilotStudio`.
 
+**Microsoft apps that must not be deleted** are marked in the `MicrosoftApp` column (with the
+reason in `MicrosoftAppReason`). This doesn't change which apps the report includes:
+
+- `First-party`: published by a Microsoft tenant (including Microsoft Services and the Teams
+  tenant), or one of the legacy well-known Microsoft app IDs, such as **Workflow**
+  (`00000005-0000-0000-c000-000000000000`), Exchange Online or SharePoint Online.
+  Apps owned by the main Microsoft tenants are still left out unless `-IncludeMicrosoftApps` is used.
+- `Microsoft service`: apps a Microsoft service created in your tenant, such as the SharePoint
+  Online Client Extensibility (SPFx) principal, P2P Server, b2c-extensions-app, Tenant Schema
+  Extension App, Entra Connect `ConnectSyncProvisioning_*`, Exchange hybrid `ExchangeServerApp-*`
+  and the B2C IdentityExperienceFramework apps.
+
+For these apps the privilege recommendation never suggests removing the app. First-party apps
+are never marked over-privileged.
+
 ## 2. View it
 
 Open `AppSignInDashboard.html` in a browser and drop `apps.csv` onto it (or use **Load CSV…**).
@@ -98,6 +113,9 @@ filter has a search box (type `Mail` to find every mail permission), and the mai
 matches permission names.
 
 Tick **Hide Copilot Studio / PVA apps** to filter those agents out of every chart and the table.
+Microsoft apps carry a **Microsoft first-party · keep** or **Created by Microsoft · keep** badge
+(hover for the reason). They aren't flagged as never signed in, stale or without owners. Use the
+**Microsoft apps** filter to show or exclude them, or tick **Hide Microsoft apps**.
 Use **Columns** to hide table columns you don't need (remembered in your browser) and
 **Export these rows** to save the filtered list as CSV. CSVs from older versions of the script
 still load; the permission views are hidden until the script is re-run.

@@ -274,6 +274,11 @@
   td.purpose { min-width: 130px; max-width: 240px; }
   .chip.p::before { display: none; }
   .chip.p { background: var(--accent-wash); border-color: transparent; }
+  .msbadge { display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+    background: rgba(12,163,12,0.12); color: var(--ink); border: 1px solid rgba(12,163,12,0.45); white-space: nowrap; cursor: help; }
+  .msbadge::before { content: "🛡"; font-size: 11px; }
+  .msbadge.svc { background: var(--accent-wash); border-color: var(--series-1); }
+  td.findings .keep { font-size: 12px; color: var(--ink-2); margin-top: 4px; border-left: 3px solid var(--good); padding-left: 6px; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -310,6 +315,7 @@
       </label>
       <label><input type="checkbox" id="fDisabledSp"> Hide disabled enterprise apps</label>
       <label title="Apps created by Microsoft Copilot Studio (formerly Power Virtual Agents), identified by their Entra tags or display name"><input type="checkbox" id="fCopilot"> <span id="fCopilotLabel">Hide Copilot Studio / PVA apps</span></label>
+      <label title="Microsoft first-party apps and apps Microsoft services create in your tenant (SharePoint SPFx principal, P2P Server, B2C extensions, Entra Connect...): they shouldn't be deleted"><input type="checkbox" id="fMs"> <span id="fMsLabel">Hide Microsoft apps</span></label>
       <input type="search" id="fSearch" placeholder="Search name, app ID, owner or permission" aria-label="Search">
     </div>
 
@@ -392,6 +398,7 @@
 
     <footer>
       <p>“Never signed in” means the sign-in activity report has no record for the app. That report only covers a limited history, and apps created recently may not have been used yet; check the Created column.</p>
+      <p>Microsoft apps (marked “Microsoft first-party · keep” or “Created by Microsoft · keep”) are not deletion candidates, so they aren't flagged as never signed in, unused or without owners: they include older first-party services such as the Office 365 “Workflow” principal, and apps Microsoft services create in your tenant (the SharePoint Online Client Extensibility principal used by SPFx, P2P Server, B2C extension apps, Entra Connect's Tenant Schema Extension App). Hover the badge for why. Use <em>Hide Microsoft apps</em> or the <em>Microsoft apps</em> filter to leave them out.</p>
       <p>App registrations take the sign-in activity of their enterprise app (service principal) in this tenant. App registrations with no enterprise app here show as never signed in.</p>
       <p>API permissions: application permissions are granted to the app itself and work without a user, across the whole tenant; delegated permissions act on behalf of a signed-in user and are limited to what that user can do. Risk levels are a guide based on what each permission allows. “Over-privileged” flags permissions that look unused or broader than how the app is used (for example application permissions on an app that never signs in as itself); confirm with the app owner before removing anything.</p>
       <p>Recent users (when the report is run with <code>-IncludeRecentUsers</code>) come from the sign-in logs (last 30 days at most): the most recent distinct users who signed in successfully, interactively or not, to the app or to it as an API. Apps with no user sign-ins in that period have none listed.</p>
@@ -468,7 +475,32 @@
     { key: 'ms',      label: 'Microsoft' },
     { key: 'unknown', label: 'Unknown' }
   ];
-  const MS_TENANTS = new Set(['f8cdef31-a31e-4b4a-93e4-5f571e91255a', '72f988bf-86f1-41af-91ab-2d7cd011db47']);
+  const MS_TENANTS = new Set(['f8cdef31-a31e-4b4a-93e4-5f571e91255a', '72f988bf-86f1-41af-91ab-2d7cd011db47',
+    '47df5bb7-e6bc-4256-afb0-dd8c8e3c1ce8', 'cdc5aeea-15c5-4db6-b079-fcadd2505dc2']);
+  // Microsoft apps (not deletion candidates). The script marks them in MicrosoftApp; for older
+  // CSVs without that column the same rules are applied here.
+  const MS_KINDS = [
+    { key: 'First-party',       label: 'Microsoft first-party', hint: 'published and managed by Microsoft' },
+    { key: 'Microsoft service', label: 'Created by a Microsoft service', hint: 'e.g. SharePoint SPFx principal, P2P Server' },
+    { key: 'none',              label: 'Other apps', hint: 'not Microsoft apps' }
+  ];
+  const MS_LEGACY_APPID = /^0{7}[0-9a-f]-0000-(0000-c000|0ff1-ce00)-0{12}$/i;
+  const MS_SERVICE_APPS = [
+    [/^SharePoint Online Client Extensibility Web Application Principal( Helper)?$/i, 'Created by SharePoint Online for SharePoint Framework (SPFx) solutions that call APIs.'],
+    [/^P2P Server$/i, 'Created by Entra ID for peer-to-peer device authentication.'],
+    [/^(b2c-extensions-app|aad-extensions-app)\b/i, 'Created by Azure AD B2C / External ID to store custom user attributes.'],
+    [/^Tenant Schema Extension App$/i, 'Created by Microsoft Entra Connect to hold directory extension attributes.'],
+    [/^ConnectSyncProvisioning_/i, 'Created by Microsoft Entra Connect / cloud sync.'],
+    [/^ExchangeServerApp-/i, 'Created by the Exchange hybrid configuration.'],
+    [/^(Proxy)?IdentityExperienceFramework$/i, 'Required by Azure AD B2C custom policies.'],
+  ];
+  function msFromRaw(r) {
+    if ('MicrosoftApp' in r) return { kind: r.MicrosoftApp || '', reason: r.MicrosoftAppReason || '' };
+    if (r.ObjectType === 'EnterpriseApp' && MS_TENANTS.has(r.PublisherTenantId)) return { kind: 'First-party', reason: 'Microsoft first-party app (published by a Microsoft tenant).' };
+    if (MS_LEGACY_APPID.test(r.AppId || '')) return { kind: 'First-party', reason: 'Microsoft first-party service with a well-known app ID.' };
+    const m = MS_SERVICE_APPS.find(([re]) => re.test(r.DisplayName || ''));
+    return m ? { kind: 'Microsoft service', reason: m[1] } : { kind: '', reason: '' };
+  }
 
   let ALL = [];          // parsed rows
   let META = {};         // report info
@@ -606,6 +638,7 @@
         enabled: r.AccountEnabled === '' ? null : bool(r.AccountEnabled),
         signInAvail: r.SignInDataAvailable === undefined ? true : bool(r.SignInDataAvailable),
         copilot: copilotFromRaw(r),
+        ...(() => { const m = msFromRaw(r); return { ms: m.kind, msReason: m.reason }; })(),
         copilotSignal: r.CopilotStudioSignal || '',
         credStatus: r.CredentialStatus || '',
         credCount: num(r.CredentialCount) || 0,
@@ -627,12 +660,14 @@
         over: ['Yes', 'Possibly', 'No'].includes(r.OverPrivileged) ? r.OverPrivileged : null,
         privFindings: split(r.PrivilegeFindings),
         privRec: split(r.PrivilegeRecommendation),
-        publisher: !r.PublisherTenantId ? 'unknown' : MS_TENANTS.has(r.PublisherTenantId) ? 'ms'
+        publisher: !r.PublisherTenantId ? 'unknown' : MS_TENANTS.has(r.PublisherTenantId) || (r.ObjectType === 'EnterpriseApp' && MS_LEGACY_APPID.test(r.AppId || '')) ? 'ms'
           : r.PublisherTenantId === META.homeTenant ? 'home' : 'third',
         raw: r,
       };
     });
+    const msByAppId = new Map(ALL.filter(r => r.ms && r.appId).map(r => [r.appId, r]));
     ALL.forEach(r => {
+      if (!r.ms && msByAppId.has(r.appId)) { const m = msByAppId.get(r.appId); r.ms = m.ms; r.msReason = m.msReason; }
       r.permNames = [...new Set([...r.appPerms, ...r.delPerms].map(x => x.id))];
       r.permKinds = permKinds(r);
     });
@@ -645,6 +680,10 @@
     $('fCopilotLabel').textContent = `Hide Copilot Studio / PVA apps (${fmtInt.format(nCop)})`;
     $('fCopilot').disabled = nCop === 0;
     if (!nCop) $('fCopilot').checked = false;
+    const nMs = ALL.filter(r => r.ms).length;
+    $('fMsLabel').textContent = `Hide Microsoft apps (${fmtInt.format(nMs)})`;
+    $('fMs').disabled = nMs === 0;
+    if (!nMs) $('fMs').checked = false;
     renderBanners();
     renderColumnsMenu();
     render();
@@ -656,10 +695,11 @@
 
   function flags(r) {
     const f = [];
-    if (r.signInAvail && !r.last) f.push('never');
-    if (r.ownerCount === 0) f.push('noOwners');
+    // Microsoft apps are kept whatever their use: no "never signed in", "unused" or "no owners"
+    if (r.signInAvail && !r.last && !r.ms) f.push('never');
+    if (r.ownerCount === 0 && !r.ms) f.push('noOwners');
     if (r.disabledCount > 0) f.push('disabled');
-    if (r.days != null && r.days > staleDays()) f.push('stale');
+    if (r.days != null && r.days > staleDays() && !r.ms) f.push('stale');
     if (r.expiredCount > 0) f.push('credExpired');
     if (r.credStatus === 'Expiring soon') f.push('credExpiring');
     if (r.risk === 'Critical' || r.risk === 'High') f.push('privHigh');
@@ -698,10 +738,12 @@
   function scoped() {
     const hideDis = $('fDisabledSp').checked;
     const hideCop = $('fCopilot').checked;
+    const hideMs = $('fMs').checked;
     const q = $('fSearch').value.trim().toLowerCase();
     return ALL.filter(r => {
       if (hideDis && r.type === 'EnterpriseApp' && r.enabled === false) return false;
       if (hideCop && r.copilot) return false;
+      if (hideMs && r.ms) return false;
       if (q && !(r.name.toLowerCase().includes(q) || r.appId.toLowerCase().includes(q) ||
                  r.owners.some(o => o.toLowerCase().includes(q)) || r.permNames.some(n => n.toLowerCase().includes(q)))) return false;
       return true;
@@ -739,6 +781,8 @@
       test: (r, v) => r.ownership === v },
     { key: 'cred', label: 'Credentials', when: () => META.hasCreds,
       options: () => CREDS, test: (r, v) => credBucket(r) === v },
+    { key: 'msapp', label: 'Microsoft apps', when: () => ALL.some(r => r.ms),
+      options: () => MS_KINDS, test: (r, v) => (r.ms || 'none') === v },
     { key: 'publisher', label: 'Publisher', when: () => META.hasPublisher,
       options: () => PUBLISHERS, test: (r, v) => r.publisher === v },
   ];
@@ -1139,13 +1183,22 @@
       if (r.type === 'EnterpriseApp' && r.enabled === false) tp.append(document.createTextNode(' · sign-in disabled'));
       tName.append(tp);
       if (r.spType && r.spType !== 'Application') tName.append(el('div', 'muted', r.spType));
+      if (r.ms) {
+        const b = el('div', 'msbadge' + (r.ms === 'First-party' ? '' : ' svc'), r.ms === 'First-party' ? 'Microsoft first-party · keep' : 'Created by Microsoft · keep');
+        b.title = r.msReason || 'Microsoft app: don\'t delete it'; tName.append(b);
+      }
       if (r.copilot) { const s = el('div', 'muted', 'Copilot Studio agent'); if (r.copilotSignal) s.title = r.copilotSignal; tName.append(s); }
       if (r.created) tName.append(el('div', 'muted small', `Created ${fmtDate(r.created)}`));
       if (r.appId) { const a = el('div', 'appid', r.appId); a.title = 'Application (client) ID'; tName.append(a); }
       if (vis.has('risk')) {
         const tF = td('findings'); const chips = el('div', 'chips');
         flags(r).forEach(f => chips.append(el('span', 'chip', FLAG_LABEL[f] || staleLabel())));
-        if (!chips.childElementCount) { tF.textContent = 'None'; tF.classList.add('muted'); } else tF.append(chips);
+        if (!chips.childElementCount && !r.ms) { tF.textContent = 'None'; tF.classList.add('muted'); } else if (chips.childElementCount) tF.append(chips);
+        if (r.ms) {
+          const first = (r.msReason || 'Microsoft app.').split(/(?<=\.)\s/)[0];
+          const k = el('div', 'keep', `Keep: ${first.replace(/^Microsoft first-party (app|service)[^.]*\./, 'Microsoft first-party app.')}`);
+          k.title = r.msReason; tF.append(k);
+        }
       }
       if (vis.has('priv')) privCell(td('priv'), r);
       if (vis.has('purpose')) purposeCell(td('purpose'), r);
@@ -1422,12 +1475,12 @@
     const people = ['Alex Morgan', 'Sam Patel', 'Jordan Lee', 'Chris Nolan', 'Priya Shah', 'Taylor Brooks', 'Robin Chen', 'Jamie Fox', 'Casey Wong', 'Drew Evans', 'Morgan Diaz', 'Riley Kim'];
     const disabledPeople = new Set(['Chris Nolan', 'Jamie Fox', 'Drew Evans']);
     const methods = ['Delegated (client)', 'Delegated (resource)', 'App-only (client)', 'App-only (resource)'];
-    const head = ['ObjectType', 'DisplayName', 'AppId', 'ObjectId', 'CreatedDateTime', 'LastSignIn', 'LastSignInType', 'DaysSinceLastSignIn', 'OwnerCount', 'Owners', 'EnabledOwnerCount', 'DisabledOwnerCount', 'DisabledOwners', 'AllOwnersDisabled', 'ServicePrincipalType', 'AccountEnabled', 'SignInAudience', 'PublisherTenantId', 'SignInDataAvailable', 'ReportGeneratedUtc', 'Tags', 'IsCopilotStudio', 'CopilotStudioSignal', 'CredentialCount', 'SecretCount', 'CertificateCount', 'ExpiredCredentialCount', 'NextCredentialExpiry', 'CredentialStatus', 'Credentials', 'RecentUsers', 'LastUserSignIn', 'RecentUsersStatus',
+    const head = ['ObjectType', 'DisplayName', 'AppId', 'ObjectId', 'CreatedDateTime', 'LastSignIn', 'LastSignInType', 'DaysSinceLastSignIn', 'OwnerCount', 'Owners', 'EnabledOwnerCount', 'DisabledOwnerCount', 'DisabledOwners', 'AllOwnersDisabled', 'ServicePrincipalType', 'AccountEnabled', 'SignInAudience', 'PublisherTenantId', 'SignInDataAvailable', 'ReportGeneratedUtc', 'Tags', 'IsCopilotStudio', 'CopilotStudioSignal', 'MicrosoftApp', 'MicrosoftAppReason', 'CredentialCount', 'SecretCount', 'CertificateCount', 'ExpiredCredentialCount', 'NextCredentialExpiry', 'CredentialStatus', 'Credentials', 'RecentUsers', 'LastUserSignIn', 'RecentUsersStatus',
       'Purposes', 'SsoMode', 'Provisioning', 'ApplicationPermissions', 'DelegatedPermissions', 'ConfiguredPermissions', 'ApplicationPermissionCount', 'DelegatedPermissionCount',
       'PrivilegeRisk', 'OverPrivileged', 'PrivilegeFindings', 'PrivilegeRecommendation'];
     const guid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(rnd() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
     const rows = [];
-    const make = (type, name, copilot) => {
+    const make = (type, name, copilot, ms) => {
       const ageDays = Math.floor(rnd() * 2800) + 5;
       const created = now - ageDays * DAY;
       const u = rnd();
@@ -1436,22 +1489,29 @@
         const since = u > 0.55 ? rnd() * 60 : u > 0.35 ? rnd() * 400 : rnd() * ageDays;
         last = now - Math.min(ageDays - 1, since) * DAY;
       }
-      const nOwn = type === 'EnterpriseApp' ? (rnd() < 0.55 ? 0 : 1 + Math.floor(rnd() * 2)) : (rnd() < 0.25 ? 0 : 1 + Math.floor(rnd() * 3));
+      const nOwn = ms && ms.kind === 'First-party' ? 0 : type === 'EnterpriseApp' ? (rnd() < 0.55 ? 0 : 1 + Math.floor(rnd() * 2)) : (rnd() < 0.25 ? 0 : 1 + Math.floor(rnd() * 3));
       const own = []; while (own.length < nOwn) { const p = pick(people); if (!own.includes(p)) own.push(p); }
       const fmt = own.map(p => `${p} <${p.toLowerCase().replace(' ', '.')}@contoso.com>${disabledPeople.has(p) ? ' [disabled]' : ''}`);
       const dis = own.filter(p => disabledPeople.has(p));
       method = last ? pick(methods) : '';
       const third = type === 'EnterpriseApp' && !copilot && rnd() < 0.5;
       const credCols = sampleCreds(type, created);
-      rows.push([type, name, guid(), guid(), iso(created), last ? iso(last) : '', method,
+      rows.push([type, name, ms && ms.appId ? ms.appId : guid(), guid(), iso(created), last ? iso(last) : '', method,
         last ? String(Math.floor((now - last) / DAY)) : '', String(own.length), fmt.join('; '),
         String(own.length - dis.length), String(dis.length), fmt.filter(f => f.endsWith('[disabled]')).join('; '),
         own.length && dis.length === own.length ? 'True' : 'False',
         type === 'EnterpriseApp' ? 'Application' : '', type === 'EnterpriseApp' ? (rnd() < 0.08 ? 'False' : 'True') : '',
-        pick(['AzureADMyOrg', 'AzureADMultipleOrgs']), third ? guid() : 'contoso-tenant', 'True', iso(now),
+        pick(['AzureADMyOrg', 'AzureADMultipleOrgs']), ms && ms.pub ? ms.pub : third ? guid() : 'contoso-tenant', 'True', iso(now),
         copilot && type === 'EnterpriseApp' ? `AgentCreatedBy:CopilotStudio; power-virtual-agents-${guid()}` : '',
         copilot ? 'True' : 'False', copilot ? 'Tag: AgentCreatedBy:CopilotStudio' + (type === 'EnterpriseApp' ? '' : ' (on enterprise app)') : '',
+        ms ? ms.kind : '', ms ? ms.reason : '',
         ...credCols, ...sampleRecent(last, method), ...samplePerms(type, last, method, copilot, third, +credCols[1], own.length)]);
+      if (ms) {   // as the script does: Microsoft apps keep their permissions and aren't removal candidates
+        const row = rows[rows.length - 1], H = (k) => head.indexOf(k);
+        const recs = row[H('PrivilegeRecommendation')].split('; ').filter(x => x && !/\(or the app\)/.test(x));
+        if (ms.kind === 'First-party') { row[H('OverPrivileged')] = 'No'; row[H('PrivilegeRecommendation')] = 'Microsoft first-party app: keep it, and leave its permissions as Microsoft set them'; }
+        else row[H('PrivilegeRecommendation')] = ['Keep this app (created by a Microsoft service): change its permissions only through the service that manages it', ...recs].join('; ');
+      }
     };
     // Permissions, purpose and privilege, following the script's rules in a simplified way
     const G = 'Microsoft Graph';
@@ -1534,6 +1594,17 @@
     const bots = ['HR Helper', 'IT Help Desk Agent', 'Benefits FAQ', 'Onboarding Buddy', 'Sales Assistant', 'Policy Bot', 'Travel Agent', 'Facilities Bot', 'Store Ops Copilot', 'Leave Requests Bot', 'Procurement Helper', 'Wiki Q&A', 'Test Agent', 'Copilot Agent 1', 'Copilot Agent 2', 'Demo bot'];
     for (let i = 0; i < 18; i++) { const n = pick(bots) + (rnd() < 0.4 ? ' ' + pick(['Dev', 'Test', 'v2']) : ''); make('AppRegistration', n, true); make('EnterpriseApp', n, true); }
     for (let i = 0; i < 180; i++) make('EnterpriseApp', rnd() < 0.5 ? `${pick(vendors)}${rnd() < 0.3 ? ' (' + pick(['EU', 'US', 'Sandbox']) + ')' : ''}` : `${pick(words)} ${pick(['Prod', 'Dev', 'Connector'])}`);
+    // Microsoft apps that show up in most tenants (not deletion candidates)
+    const FP = 'Microsoft first-party service with a well-known app ID (e.g. Office 365 Workflow, Exchange Online, SharePoint Online). Microsoft manages it: don\'t delete it.';
+    make('EnterpriseApp', 'Workflow', false, { kind: 'First-party', reason: FP, appId: '00000005-0000-0000-c000-000000000000', pub: '' });
+    make('EnterpriseApp', 'Microsoft.Azure.SyncFabric', false, { kind: 'First-party', reason: FP, appId: '00000014-0000-0000-c000-000000000000', pub: '' });
+    make('EnterpriseApp', 'Microsoft Teams Services', false, { kind: 'First-party', reason: 'Microsoft first-party app (published by Microsoft tenant 47df5bb7-e6bc-4256-afb0-dd8c8e3c1ce8). Microsoft manages it: don\'t delete it or change its permissions.', pub: '47df5bb7-e6bc-4256-afb0-dd8c8e3c1ce8' });
+    const SPFX = 'Created by SharePoint Online for SharePoint Framework (SPFx) solutions that call APIs. Deleting it breaks them: manage its permissions on the API access page of the SharePoint admin center instead.';
+    const spfxId = guid();
+    make('AppRegistration', 'SharePoint Online Client Extensibility Web Application Principal', false, { kind: 'Microsoft service', reason: SPFX, appId: spfxId });
+    make('EnterpriseApp', 'SharePoint Online Client Extensibility Web Application Principal', false, { kind: 'Microsoft service', reason: SPFX, appId: spfxId, pub: 'contoso-tenant' });
+    make('EnterpriseApp', 'P2P Server', false, { kind: 'Microsoft service', reason: 'Created by Entra ID for peer-to-peer device authentication (e.g. Remote Desktop to Entra-joined devices). Deleting it breaks that.', pub: 'contoso-tenant' });
+    make('AppRegistration', 'Tenant Schema Extension App', false, { kind: 'Microsoft service', reason: 'Created by Microsoft Entra Connect to hold synced directory extension attributes. Deleting it loses that data.' });
     const esc = (v) => /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
     return [head, ...rows].map(r => r.map(esc).join(',')).join('\r\n');
   }
@@ -1549,7 +1620,7 @@
   $('file').addEventListener('change', e => { readFile(e.target.files[0]); e.target.value = ''; });
   $('btnSample').addEventListener('click', () => load(sampleCsv(), 'Sample data'));
   $('btnExport').addEventListener('click', exportRows);
-  ['fStale', 'fDisabledSp', 'fCopilot'].forEach(id => $(id).addEventListener('change', render));
+  ['fStale', 'fDisabledSp', 'fCopilot', 'fMs'].forEach(id => $(id).addEventListener('change', render));
   // close an open dropdown on an outside click or Escape
   document.addEventListener('click', e => { const cm = $('colsMenu'); if (cm.open && !e.target.closest('#colsMenu')) cm.open = false; });
   document.addEventListener('click', e => { if (openFacet && !e.target.closest('details.facet')) { openFacet = null; render(); } });

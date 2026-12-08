@@ -64,6 +64,12 @@
     Include Microsoft first-party service principals (owned by the Microsoft
     services tenant). These are excluded by default as there are usually hundreds.
 
+    Microsoft apps that are still included (older first-party services with well-known
+    app IDs, such as the Office 365 "Workflow" principal, apps published from other
+    Microsoft tenants, and apps Microsoft services create in your own tenant, such as the
+    SharePoint Online Client Extensibility principal or P2P Server) are marked in the
+    MicrosoftApp and MicrosoftAppReason columns: they shouldn't be deleted.
+
 .PARAMETER IncludeManagedIdentities
     Include managed identity service principals. Excluded by default.
 
@@ -168,6 +174,35 @@ $MicrosoftTenantIds = @(
     '72f988bf-86f1-41af-91ab-2d7cd011db47'  # Microsoft corporate
 )
 
+# Microsoft apps to mark (and not to treat as deletion candidates):
+#  * service principals published from a Microsoft tenant (the two above are excluded by
+#    default; these other Microsoft tenants also publish first-party apps)
+#  * older first-party services with well-known app IDs (00000005-0000-0000-c000-000000000000 =
+#    Workflow, 00000002-0000-0ff1-ce00-000000000000 = Exchange Online, ...), which can carry
+#    another owner tenant or none
+#  * apps that Microsoft services create in your own tenant (by display name)
+$MicrosoftPublisherTenantIds = @($MicrosoftTenantIds) + @(
+    '47df5bb7-e6bc-4256-afb0-dd8c8e3c1ce8', # Microsoft (first-party apps)
+    'cdc5aeea-15c5-4db6-b079-fcadd2505dc2'  # Microsoft (first-party apps)
+)
+$MicrosoftLegacyAppIdPattern = '^0{7}[0-9a-f]-0000-(0000-c000|0ff1-ce00)-0{12}$'
+$MicrosoftServiceApps = @(
+    @{ Pattern = '^SharePoint Online Client Extensibility Web Application Principal( Helper)?$'
+       Reason = 'Created by SharePoint Online for SharePoint Framework (SPFx) solutions that call APIs. Deleting it breaks them: manage its permissions on the API access page of the SharePoint admin center instead.' }
+    @{ Pattern = '^P2P Server$'
+       Reason = 'Created by Entra ID for peer-to-peer device authentication (e.g. Remote Desktop to Entra-joined devices). Deleting it breaks that.' }
+    @{ Pattern = '^(b2c-extensions-app|aad-extensions-app)\b'
+       Reason = 'Created by Azure AD B2C / External ID to store custom user attributes. Deleting it loses that data.' }
+    @{ Pattern = '^Tenant Schema Extension App$'
+       Reason = 'Created by Microsoft Entra Connect to hold synced directory extension attributes. Deleting it loses that data.' }
+    @{ Pattern = '^ConnectSyncProvisioning_'
+       Reason = 'Created by Microsoft Entra Connect / cloud sync so the sync service can authenticate. Deleting it stops synchronisation.' }
+    @{ Pattern = '^ExchangeServerApp-'
+       Reason = 'Created by the Exchange hybrid configuration (dedicated hybrid application). Deleting it breaks hybrid features such as free/busy.' }
+    @{ Pattern = '^(Proxy)?IdentityExperienceFramework$'
+       Reason = 'Required by Azure AD B2C custom policies. Deleting it breaks sign-in through those policies.' }
+)
+
 # Signals that an app was created by Copilot Studio / Power Virtual Agents
 $CopilotStudioTagPatterns = @(
     '^AgentCreatedBy:CopilotStudio$',
@@ -177,6 +212,30 @@ $CopilotStudioTagPatterns = @(
 $CopilotStudioNamePatterns = @('Power Virtual Agents', 'Copilot Studio')
 
 #region Helpers ---------------------------------------------------------------
+
+function Get-MicrosoftAppInfo {
+    <#
+        Is this a Microsoft app that shouldn't be deleted? Returns @{ Kind; Reason } or $null.
+        Kind: 'First-party' (published by Microsoft) or 'Microsoft service' (created in your
+        tenant by a Microsoft service).
+    #>
+    param($Object, [string]$ObjectType)
+    $appId = [string](Get-Prop $Object 'appId')
+    $name = [string](Get-Prop $Object 'displayName')
+    if ($ObjectType -eq 'EnterpriseApp') {
+        $owner = [string](Get-Prop $Object 'appOwnerOrganizationId')
+        if ($owner -in $MicrosoftPublisherTenantIds) {
+            return @{ Kind = 'First-party'; Reason = "Microsoft first-party app (published by Microsoft tenant $owner). Microsoft manages it: don't delete it or change its permissions." }
+        }
+    }
+    if ($appId -match $MicrosoftLegacyAppIdPattern) {
+        return @{ Kind = 'First-party'; Reason = 'Microsoft first-party service with a well-known app ID (e.g. Office 365 Workflow, Exchange Online, SharePoint Online). Microsoft manages it: don''t delete it.' }
+    }
+    foreach ($m in $MicrosoftServiceApps) {
+        if ($name -match $m.Pattern) { return @{ Kind = 'Microsoft service'; Reason = $m.Reason } }
+    }
+    return $null
+}
 
 function Get-CopilotStudioSignal {
     <# Returns what identifies the object as a Copilot Studio / PVA app, or $null. #>
@@ -758,6 +817,21 @@ foreach ($p in $pending) {
     $keep.Add($p)
 }
 $pending = $keep
+
+# Microsoft apps: an app registration and its enterprise app get the same marking
+$msByAppId = @{}
+foreach ($p in $pending) {
+    $p.Ms = Get-MicrosoftAppInfo -Object $p.Object -ObjectType $p.ObjectType
+    if ($p.Ms -and $p.AppId -and -not $msByAppId.ContainsKey($p.AppId)) { $msByAppId[$p.AppId] = $p.Ms }
+}
+foreach ($p in $pending) {
+    $m = if ($p.Ms) { $p.Ms } elseif ($p.AppId -and $msByAppId.ContainsKey($p.AppId)) { $msByAppId[$p.AppId] } else { $null }
+    $p.Extra.MicrosoftApp       = if ($m) { $m.Kind } else { '' }
+    $p.Extra.MicrosoftAppReason = if ($m) { $m.Reason } else { '' }
+}
+$msCount = @($pending | Where-Object { $_.Extra.MicrosoftApp }).Count
+if ($msCount) { Write-Host "  $msCount Microsoft app object(s) marked in MicrosoftApp (not to be deleted)." }
+
 if ($copilotCount) {
     $verb = if ($ExcludeCopilotStudio) { 'excluded' } else { 'found (marked in IsCopilotStudio; use -ExcludeCopilotStudio to leave them out)' }
     Write-Host "  $copilotCount Copilot Studio / Power Virtual Agents object(s) $verb."
@@ -947,6 +1021,20 @@ if (-not $SkipPermissions) {
         if ($spId -and $rolesFailed.ContainsKey($spId)) { $findings.Add("Application permissions couldn't be read: the assessment may be incomplete") }
         if ($notGranted.Count) { $findings.Add("$($notGranted.Count) requested application permission(s) not granted (admin consent pending)") }
         if ($hi.Count -and -not $recs.Count) { $recs.Add('Confirm each high-impact permission is needed, and prefer narrower ones (e.g. Sites.Selected, Mail.* with an application access policy)') }
+        $ms = $msByAppId[$appId]
+        if ($ms) {
+            # Microsoft apps aren't deletion candidates. First-party permissions are managed by
+            # Microsoft; for apps a Microsoft service created, change permissions only through that service.
+            $kept = @($recs | Where-Object { $_ -notmatch '\(or the app\)' })
+            $recs = [System.Collections.Generic.List[string]]::new()
+            if ($ms.Kind -eq 'First-party') {
+                $over = 'No'
+                $recs.Add('Microsoft first-party app: keep it, and leave its permissions as Microsoft set them')
+            } else {
+                $recs.Add('Keep this app (created by a Microsoft service): change its permissions only through the service that manages it')
+                foreach ($r in $kept) { $recs.Add($r) }
+            }
+        }
 
         $fmt = { param($list, [switch]$Del) @($list | Sort-Object { -$levelRank[$_.Level] }, Resource, Permission | ForEach-Object {
                     $extra = if ($Del) { if ($_.Consent -eq 'admin') { ', admin consent' } else { ", $($_.Count) user$(if ($_.Count -ne 1) { 's' })" } } else { '' }
