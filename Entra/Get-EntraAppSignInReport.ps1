@@ -60,19 +60,17 @@
 .PARAMETER Type
     What to report on: All (default), AppRegistrations or EnterpriseApps.
 
-.PARAMETER ExcludeMicrosoftApps
-    Leave out Microsoft first-party service principals (published by a Microsoft tenant or
-    listed in MicrosoftFirstPartyApps.csv). By default they are included and marked, so
-    they are not mistaken for deletion candidates.
-
-    Microsoft apps are marked in the MicrosoftApp and MicrosoftAppReason columns:
-    'First-party' for apps Microsoft publishes (such as the Office 365 "Workflow"
-    principal), 'Microsoft service' for apps a Microsoft service created in your own tenant
-    (such as the SharePoint Online Client Extensibility principal, P2P Server or the Entra
-    Connect sync app). They shouldn't be deleted or disabled.
-
 .PARAMETER IncludeMicrosoftApps
-    Obsolete: Microsoft apps are now included by default. Kept so existing commands still run.
+    Include Microsoft first-party service principals (owned by the Microsoft
+    services tenant). These are excluded by default as there are usually hundreds.
+
+    Microsoft apps that are still in the report are marked in the MicrosoftApp and
+    MicrosoftAppReason columns, as they shouldn't be deleted or disabled:
+    'First-party' for apps Microsoft publishes that show up anyway (known Microsoft app
+    IDs, apps from other Microsoft tenants), 'Microsoft service' for apps in your tenant
+    that a Microsoft service created and manages: apps owned by a Microsoft service
+    principal (such as SharePoint Online's "Workflow" app) and well-known ones such as the
+    SharePoint Online Client Extensibility principal, P2P Server or the Entra Connect sync app.
 
 .PARAMETER IncludeManagedIdentities
     Include managed identity service principals. Excluded by default.
@@ -132,10 +130,6 @@
         Format-Table ObjectType, DisplayName, LastSignIn, Owners
 
 .EXAMPLE
-    # Leave out Microsoft first-party apps
-    .\Get-EntraAppSignInReport.ps1 -ExcludeMicrosoftApps -OutputPath .\apps.csv
-
-.EXAMPLE
     # Leave out Copilot Studio / Power Virtual Agents apps
     .\Get-EntraAppSignInReport.ps1 -ExcludeCopilotStudio -OutputPath .\apps.csv
 
@@ -150,8 +144,6 @@ param(
 
     [ValidateSet('All', 'AppRegistrations', 'EnterpriseApps')]
     [string]$Type = 'All',
-
-    [switch]$ExcludeMicrosoftApps,
 
     [switch]$IncludeMicrosoftApps,
 
@@ -190,8 +182,10 @@ $MicrosoftTenantIds = @(
 #    older first-party services with well-known app IDs (00000005-0000-0000-c000-000000000000 =
 #    Workflow, 00000002-0000-0ff1-ce00-000000000000 = Exchange Online, ...), which can carry
 #    another owner tenant or none. App IDs are unique across Entra ID, so these can't be spoofed.
-#  * apps that Microsoft services create in your own tenant (by display name; only for apps
-#    owned by your tenant, so another tenant's app can't claim to be one by its name)
+#  * apps that Microsoft services create in your own tenant: apps owned by a Microsoft service
+#    principal (e.g. "Workflow", owned by Office 365 SharePoint Online), and well-known ones by
+#    display name (only for apps owned by your tenant, so another tenant's app can't claim to
+#    be one by its name)
 $MicrosoftPublisherTenantIds = @($MicrosoftTenantIds) + @(
     '47df5bb7-e6bc-4256-afb0-dd8c8e3c1ce8', # Microsoft (first-party apps)
     'cdc5aeea-15c5-4db6-b079-fcadd2505dc2'  # Microsoft (first-party apps)
@@ -237,7 +231,7 @@ function Get-MicrosoftAppInfo {
         Kind: 'First-party' (published by Microsoft) or 'Microsoft service' (created in your
         tenant by a Microsoft service).
     #>
-    param($Object, [string]$ObjectType)
+    param($Object, [string]$ObjectType, [object[]]$Owners = @())
     $appId = [string](Get-Prop $Object 'appId')
     $name = [string](Get-Prop $Object 'displayName')
     $owner = ''
@@ -254,10 +248,34 @@ function Get-MicrosoftAppInfo {
     if ($appId -match $MicrosoftLegacyAppIdPattern) {
         return @{ Kind = 'First-party'; Reason = 'Microsoft first-party service with a well-known app ID (e.g. Office 365 Workflow, Exchange Online, SharePoint Online). Microsoft manages it: don''t delete or disable it.' }
     }
+    $msOwner = Get-MicrosoftOwnerName -Owners $Owners
+    if ($msOwner) {
+        return @{ Kind = 'Microsoft service'; Reason = "Owned by $msOwner, a Microsoft service that created and manages it. Deleting or disabling it can break that service: leave it in place." }
+    }
     # Name rules only for apps that belong to this tenant
     if ($ObjectType -eq 'EnterpriseApp' -and $owner -ne [string]$script:HomeTenantId) { return $null }
     foreach ($m in $MicrosoftServiceApps) {
         if ($name -match $m.Pattern) { return @{ Kind = 'Microsoft service'; Reason = $m.Reason } }
+    }
+    return $null
+}
+
+function Test-MicrosoftServicePrincipal {
+    <# Is this (appId, publisher tenant) a Microsoft first-party service principal? #>
+    param([string]$AppId, [string]$OwnerTenantId)
+    return ($OwnerTenantId -and $OwnerTenantId -in $MicrosoftPublisherTenantIds) -or
+        ($AppId -and ($MicrosoftKnownApps.ContainsKey($AppId.ToLowerInvariant()) -or $AppId -match $MicrosoftLegacyAppIdPattern))
+}
+
+function Get-MicrosoftOwnerName {
+    <# Name of the first owner that is a Microsoft first-party service principal, or $null. #>
+    param([object[]]$Owners)
+    foreach ($o in @($Owners | Where-Object { $_ })) {
+        if ((Get-Prop $o '@odata.type') -ne '#microsoft.graph.servicePrincipal') { continue }
+        $info = $script:OwnerSpInfo[[string](Get-Prop $o 'id')]
+        if ($info -and (Test-MicrosoftServicePrincipal -AppId $info.AppId -OwnerTenantId $info.OwnerTenantId)) {
+            return $(if ($info.Name) { $info.Name } else { 'a Microsoft service principal' })
+        }
     }
     return $null
 }
@@ -674,6 +692,7 @@ $pending = [System.Collections.Generic.List[object]]::new()
 $results = [System.Collections.Generic.List[object]]::new()
 $now = [datetime]::UtcNow
 $script:OwnerEnabled = @{}
+$script:OwnerSpInfo = @{}   # owner service principal id -> @{ AppId; OwnerTenantId; Name }
 
 function Resolve-OwnerAccountStatus {
     <#
@@ -685,9 +704,15 @@ function Resolve-OwnerAccountStatus {
     $todo = @{}
     foreach ($o in $OwnerObjects) {
         $id = [string](Get-Prop $o 'id')
-        if (-not $id -or $todo.ContainsKey($id) -or $script:OwnerEnabled.ContainsKey($id)) { continue }
+        if (-not $id -or $todo.ContainsKey($id)) { continue }
+        $isSp = (Get-Prop $o '@odata.type') -eq '#microsoft.graph.servicePrincipal'
+        if ($isSp -and -not $script:OwnerSpInfo.ContainsKey($id) -and (Get-Prop $o 'appId')) {
+            $script:OwnerSpInfo[$id] = @{ AppId = [string](Get-Prop $o 'appId'); OwnerTenantId = [string](Get-Prop $o 'appOwnerOrganizationId'); Name = [string](Get-Prop $o 'displayName') }
+        }
         $enabled = Get-Prop $o 'accountEnabled'
-        if ($null -ne $enabled) { $script:OwnerEnabled[$id] = [bool]$enabled; continue }
+        if ($null -ne $enabled) { $script:OwnerEnabled[$id] = [bool]$enabled }
+        # Look it up if its status is unknown, or (service principals) we don't know which app it is
+        if ($script:OwnerEnabled.ContainsKey($id) -and (-not $isSp -or $script:OwnerSpInfo.ContainsKey($id))) { continue }
         $collection = switch (Get-Prop $o '@odata.type') {
             '#microsoft.graph.user'             { 'users' }
             '#microsoft.graph.servicePrincipal' { 'servicePrincipals' }
@@ -705,7 +730,8 @@ function Resolve-OwnerAccountStatus {
         while ($chunk.Count -gt 0 -and $attempt -lt 5) {
             $attempt++
             $requests = @(foreach ($id in $chunk) {
-                @{ id = $id; method = 'GET'; url = "/$($todo[$id])/$($id)?`$select=id,accountEnabled" }
+                $sel = if ($todo[$id] -eq 'servicePrincipals') { 'id,accountEnabled,appId,appOwnerOrganizationId,displayName' } else { 'id,accountEnabled' }
+                @{ id = $id; method = 'GET'; url = "/$($todo[$id])/$($id)?`$select=$sel" }
             })
             $body = @{ requests = $requests } | ConvertTo-Json -Depth 5
             $resp = Invoke-MgGraphRequest -Method POST -Uri 'https://graph.microsoft.com/v1.0/$batch' `
@@ -715,7 +741,11 @@ function Resolve-OwnerAccountStatus {
             foreach ($r in $resp['responses']) {
                 $status = [int]$r['status']
                 if ($status -eq 200) {
-                    $script:OwnerEnabled[[string]$r['id']] = [bool](Get-Prop $r['body'] 'accountEnabled')
+                    $b = $r['body']
+                    $script:OwnerEnabled[[string]$r['id']] = [bool](Get-Prop $b 'accountEnabled')
+                    if (Get-Prop $b 'appId') {
+                        $script:OwnerSpInfo[[string]$r['id']] = @{ AppId = [string](Get-Prop $b 'appId'); OwnerTenantId = [string](Get-Prop $b 'appOwnerOrganizationId'); Name = [string](Get-Prop $b 'displayName') }
+                    }
                 }
                 elseif ($status -eq 429 -or $status -ge 500) {
                     $retry += [string]$r['id']
@@ -802,10 +832,7 @@ if ($Type -in 'All', 'EnterpriseApps') {
         $ownerOrg = [string](Get-Prop $sp 'appOwnerOrganizationId')
 
         if (-not $IncludeManagedIdentities -and $spType -eq 'ManagedIdentity') { $skipped++; continue }
-        if ($ExcludeMicrosoftApps) {
-            $msInfo = Get-MicrosoftAppInfo -Object $sp -ObjectType 'EnterpriseApp'
-            if ($msInfo -and $msInfo.Kind -eq 'First-party') { $skipped++; continue }
-        }
+        if (-not $IncludeMicrosoftApps -and $ownerOrg -in $MicrosoftTenantIds) { $skipped++; continue }
 
         $count++
         Write-Progress -Activity 'Enterprise applications' -Status "$count - $(Get-Prop $sp 'displayName')"
@@ -818,7 +845,7 @@ if ($Type -in 'All', 'EnterpriseApps') {
         }) })
     }
     Write-Progress -Activity 'Enterprise applications' -Completed
-    Write-Host "  $count enterprise applications found ($skipped excluded - managed identities need -IncludeManagedIdentities$(if ($ExcludeMicrosoftApps) { ', Microsoft apps left out by -ExcludeMicrosoftApps' }))."
+    Write-Host "  $count enterprise applications found ($skipped excluded - use -IncludeMicrosoftApps / -IncludeManagedIdentities to include)."
 }
 
 #endregion
@@ -847,10 +874,12 @@ foreach ($p in $pending) {
 }
 $pending = $keep
 
+Resolve-OwnerAccountStatus -OwnerObjects @($pending | ForEach-Object { $_.Owners })
+
 # Microsoft apps: an app registration and its enterprise app get the same marking
 $msByAppId = @{}
 foreach ($p in $pending) {
-    $p.Ms = Get-MicrosoftAppInfo -Object $p.Object -ObjectType $p.ObjectType
+    $p.Ms = Get-MicrosoftAppInfo -Object $p.Object -ObjectType $p.ObjectType -Owners $p.Owners
     if ($p.Ms -and $p.AppId -and -not $msByAppId.ContainsKey($p.AppId)) { $msByAppId[$p.AppId] = $p.Ms }
 }
 foreach ($p in $pending) {
@@ -866,7 +895,6 @@ if ($copilotCount) {
     Write-Host "  $copilotCount Copilot Studio / Power Virtual Agents object(s) $verb."
 }
 
-Resolve-OwnerAccountStatus -OwnerObjects @($pending | ForEach-Object { $_.Owners })
 
 # Credentials (secrets / certificates) and their expiry
 foreach ($p in $pending) {

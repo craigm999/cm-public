@@ -57,26 +57,26 @@ Copilot Studio puts on their service principals (`AgentCreatedBy:CopilotStudio`,
 "Power Virtual Agents" / "Copilot Studio". They are marked in the `IsCopilotStudio` column, or
 left out entirely with `-ExcludeCopilotStudio`.
 
-**Microsoft apps that must not be deleted or disabled** are included and marked in the
-`MicrosoftApp` column (with the reason in `MicrosoftAppReason`):
+**Apps that must not be deleted or disabled** are marked in the `MicrosoftApp` column (with
+the reason in `MicrosoftAppReason`). Microsoft's own first-party apps (owned by the Microsoft
+Services and Microsoft corporate tenants) are still left out unless you use `-IncludeMicrosoftApps`.
 
-- `First-party`: published by a Microsoft tenant (Microsoft Services, Microsoft corporate,
-  Teams and others), or one of the ~800 known Microsoft app IDs in
+- `Microsoft service`: apps in your tenant that a Microsoft service created and manages:
+  - apps **owned by a Microsoft service principal**, such as SharePoint Online's **Workflow** app
+    (owner: *Office 365 SharePoint Online*). The owner must be a genuine Microsoft app, checked
+    by its app ID or publisher tenant, so an app that only copies the name doesn't count.
+  - well-known ones by name, such as the SharePoint Online Client Extensibility (SPFx) principal,
+    P2P Server, b2c-extensions-app, Tenant Schema Extension App, Entra Connect
+    `ConnectSyncProvisioning_*`, Exchange hybrid `ExchangeServerApp-*`, the B2C
+    IdentityExperienceFramework apps and the Azure Files Kerberos `[Storage Account] ...` apps.
+    These only count for apps your tenant owns.
+- `First-party`: Microsoft apps that still show up in the report: published by another
+  Microsoft tenant (e.g. Teams), one of the ~800 known Microsoft app IDs in
   [`MicrosoftFirstPartyApps.csv`](MicrosoftFirstPartyApps.csv), or a legacy well-known Microsoft
-  app ID. This covers apps such as **Workflow** (`00000005-0000-0000-c000-000000000000`),
-  Office 365 Exchange Online, SharePoint Online, Microsoft Intune and Power BI, whatever owner
-  tenant they show. App IDs are unique across Entra ID, so another tenant's app can't match one.
-- `Microsoft service`: apps a Microsoft service created in your tenant, such as the SharePoint
-  Online Client Extensibility (SPFx) principal, P2P Server, b2c-extensions-app, Tenant Schema
-  Extension App, Entra Connect `ConnectSyncProvisioning_*`, Exchange hybrid `ExchangeServerApp-*`,
-  the B2C IdentityExperienceFramework apps and the Azure Files Kerberos `[Storage Account] ...`
-  apps. These are matched by name, and only for apps your tenant owns, so another tenant's app
-  can't get the badge by copying a name.
+  app ID (e.g. `00000005-0000-0000-c000-000000000000`).
 
 For these apps the privilege recommendation never suggests removing the app. First-party apps
-are never marked over-privileged. Use `-ExcludeMicrosoftApps` to leave first-party apps out
-(apps created by Microsoft services in your tenant stay in). `-IncludeMicrosoftApps` is obsolete
-and ignored.
+are never marked over-privileged.
 
 `MicrosoftFirstPartyApps.csv` is taken from Merill Fernando's
 [microsoft-info](https://github.com/merill/microsoft-info) list (MIT licence; the Graph and GitHub

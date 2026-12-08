@@ -398,7 +398,7 @@
 
     <footer>
       <p>“Never signed in” means the sign-in activity report has no record for the app. That report only covers a limited history, and apps created recently may not have been used yet; check the Created column.</p>
-      <p>Microsoft apps (marked “Microsoft first-party · keep” or “Created by Microsoft · keep”) are not deletion candidates, so they aren't flagged as never signed in, unused or without owners: they include Microsoft first-party apps (published by Microsoft, or one of the ~800 known Microsoft app IDs, such as the Office 365 “Workflow” principal), and apps Microsoft services create in your tenant (the SharePoint Online Client Extensibility principal used by SPFx, P2P Server, B2C extension apps, Entra Connect's Tenant Schema Extension App and sync app, Exchange hybrid, Azure Files Kerberos storage account apps). Hover the badge for why. Use <em>Hide Microsoft apps</em> or the <em>Microsoft apps</em> filter to leave them out.</p>
+      <p>Microsoft apps (marked “Microsoft first-party · keep” or “Created by Microsoft · keep”) are not deletion candidates, so they aren't flagged as never signed in, unused or without owners: they include apps in your tenant that a Microsoft service created and owns (such as SharePoint Online's “Workflow” app, owned by the Office 365 SharePoint Online service principal), well-known ones Microsoft services create (the SharePoint Online Client Extensibility principal used by SPFx, P2P Server, B2C extension apps, Entra Connect's Tenant Schema Extension App and sync app, Exchange hybrid, Azure Files Kerberos storage account apps), and Microsoft first-party apps that show up in the report (known Microsoft app IDs, apps from other Microsoft tenants). Hover the badge for why. Use <em>Hide Microsoft apps</em> or the <em>Microsoft apps</em> filter to leave them out.</p>
       <p>App registrations take the sign-in activity of their enterprise app (service principal) in this tenant. App registrations with no enterprise app here show as never signed in.</p>
       <p>API permissions: application permissions are granted to the app itself and work without a user, across the whole tenant; delegated permissions act on behalf of a signed-in user and are limited to what that user can do. Risk levels are a guide based on what each permission allows. “Over-privileged” flags permissions that look unused or broader than how the app is used (for example application permissions on an app that never signs in as itself); confirm with the app owner before removing anything.</p>
       <p>Recent users (when the report is run with <code>-IncludeRecentUsers</code>) come from the sign-in logs (last 30 days at most): the most recent distinct users who signed in successfully, interactively or not, to the app or to it as an API. Apps with no user sign-ins in that period have none listed.</p>
@@ -1490,9 +1490,10 @@
         const since = u > 0.55 ? rnd() * 60 : u > 0.35 ? rnd() * 400 : rnd() * ageDays;
         last = now - Math.min(ageDays - 1, since) * DAY;
       }
-      const nOwn = ms && ms.kind === 'First-party' ? 0 : type === 'EnterpriseApp' ? (rnd() < 0.55 ? 0 : 1 + Math.floor(rnd() * 2)) : (rnd() < 0.25 ? 0 : 1 + Math.floor(rnd() * 3));
+      const nOwn = ms && (ms.kind === 'First-party' || ms.ownerSp) ? 0 : type === 'EnterpriseApp' ? (rnd() < 0.55 ? 0 : 1 + Math.floor(rnd() * 2)) : (rnd() < 0.25 ? 0 : 1 + Math.floor(rnd() * 3));
       const own = []; while (own.length < nOwn) { const p = pick(people); if (!own.includes(p)) own.push(p); }
       const fmt = own.map(p => `${p} <${p.toLowerCase().replace(' ', '.')}@contoso.com>${disabledPeople.has(p) ? ' [disabled]' : ''}`);
+      if (ms && ms.ownerSp) { own.push(ms.ownerSp); fmt.push(`${ms.ownerSp} (service principal)`); }
       const dis = own.filter(p => disabledPeople.has(p));
       method = last ? pick(methods) : '';
       const third = type === 'EnterpriseApp' && !copilot && rnd() < 0.5;
@@ -1597,13 +1598,9 @@
     for (let i = 0; i < 180; i++) make('EnterpriseApp', rnd() < 0.5 ? `${pick(vendors)}${rnd() < 0.3 ? ' (' + pick(['EU', 'US', 'Sandbox']) + ')' : ''}` : `${pick(words)} ${pick(['Prod', 'Dev', 'Connector'])}`);
     // Microsoft apps that show up in most tenants (not deletion candidates)
     const FP = (n) => `Microsoft first-party app (${n}). Microsoft manages it: don't delete or disable it, or change its permissions.`;
-    const MSS = 'f8cdef31-a31e-4b4a-93e4-5f571e91255a';
-    make('EnterpriseApp', 'Workflow', false, { kind: 'First-party', reason: FP('Microsoft Azure Workflow'), appId: '00000005-0000-0000-c000-000000000000', pub: MSS });
+    const OWNED = (n) => `Owned by ${n}, a Microsoft service that created and manages it. Deleting or disabling it can break that service: leave it in place.`;
+    make('EnterpriseApp', 'Workflow', false, { kind: 'Microsoft service', reason: OWNED('Office 365 SharePoint Online'), ownerSp: 'Office 365 SharePoint Online', pub: 'contoso-tenant' });
     make('EnterpriseApp', 'Microsoft.Azure.SyncFabric', false, { kind: 'First-party', reason: FP('Microsoft.Azure.SyncFabric'), appId: '00000014-0000-0000-c000-000000000000', pub: '' });
-    make('EnterpriseApp', 'Office 365 Exchange Online', false, { kind: 'First-party', reason: FP('Office 365 Exchange Online'), appId: '00000002-0000-0ff1-ce00-000000000000', pub: MSS });
-    make('EnterpriseApp', 'Microsoft Intune', false, { kind: 'First-party', reason: FP('Microsoft Intune'), appId: '0000000a-0000-0000-c000-000000000000', pub: MSS });
-    make('EnterpriseApp', 'Power BI Service', false, { kind: 'First-party', reason: FP('Power BI Service'), appId: '00000009-0000-0000-c000-000000000000', pub: MSS });
-    make('EnterpriseApp', 'Lifecycle Workflows', false, { kind: 'First-party', reason: FP('Lifecycle Workflows'), appId: 'ce79fdc4-cd1d-4ea5-8139-e74d7dbe0bb7', pub: MSS });
     make('EnterpriseApp', 'Microsoft Teams Services', false, { kind: 'First-party', reason: 'Microsoft first-party app (published by Microsoft tenant 47df5bb7-e6bc-4256-afb0-dd8c8e3c1ce8). Microsoft manages it: don\'t delete it or change its permissions.', pub: '47df5bb7-e6bc-4256-afb0-dd8c8e3c1ce8' });
     const SPFX = 'Created by SharePoint Online for SharePoint Framework (SPFx) solutions that call APIs. Deleting it breaks them: manage its permissions on the API access page of the SharePoint admin center instead.';
     const spfxId = guid();
