@@ -60,15 +60,19 @@
 .PARAMETER Type
     What to report on: All (default), AppRegistrations or EnterpriseApps.
 
-.PARAMETER IncludeMicrosoftApps
-    Include Microsoft first-party service principals (owned by the Microsoft
-    services tenant). These are excluded by default as there are usually hundreds.
+.PARAMETER ExcludeMicrosoftApps
+    Leave out Microsoft first-party service principals (published by a Microsoft tenant or
+    listed in MicrosoftFirstPartyApps.csv). By default they are included and marked, so
+    they are not mistaken for deletion candidates.
 
-    Microsoft apps that are still included (older first-party services with well-known
-    app IDs, such as the Office 365 "Workflow" principal, apps published from other
-    Microsoft tenants, and apps Microsoft services create in your own tenant, such as the
-    SharePoint Online Client Extensibility principal or P2P Server) are marked in the
-    MicrosoftApp and MicrosoftAppReason columns: they shouldn't be deleted.
+    Microsoft apps are marked in the MicrosoftApp and MicrosoftAppReason columns:
+    'First-party' for apps Microsoft publishes (such as the Office 365 "Workflow"
+    principal), 'Microsoft service' for apps a Microsoft service created in your own tenant
+    (such as the SharePoint Online Client Extensibility principal, P2P Server or the Entra
+    Connect sync app). They shouldn't be deleted or disabled.
+
+.PARAMETER IncludeMicrosoftApps
+    Obsolete: Microsoft apps are now included by default. Kept so existing commands still run.
 
 .PARAMETER IncludeManagedIdentities
     Include managed identity service principals. Excluded by default.
@@ -128,6 +132,10 @@
         Format-Table ObjectType, DisplayName, LastSignIn, Owners
 
 .EXAMPLE
+    # Leave out Microsoft first-party apps
+    .\Get-EntraAppSignInReport.ps1 -ExcludeMicrosoftApps -OutputPath .\apps.csv
+
+.EXAMPLE
     # Leave out Copilot Studio / Power Virtual Agents apps
     .\Get-EntraAppSignInReport.ps1 -ExcludeCopilotStudio -OutputPath .\apps.csv
 
@@ -142,6 +150,8 @@ param(
 
     [ValidateSet('All', 'AppRegistrations', 'EnterpriseApps')]
     [string]$Type = 'All',
+
+    [switch]$ExcludeMicrosoftApps,
 
     [switch]$IncludeMicrosoftApps,
 
@@ -175,19 +185,25 @@ $MicrosoftTenantIds = @(
 )
 
 # Microsoft apps to mark (and not to treat as deletion candidates):
-#  * service principals published from a Microsoft tenant (the two above are excluded by
-#    default; these other Microsoft tenants also publish first-party apps)
-#  * older first-party services with well-known app IDs (00000005-0000-0000-c000-000000000000 =
+#  * service principals published from a Microsoft tenant
+#  * known Microsoft first-party app IDs (MicrosoftFirstPartyApps.csv, next to this script) and
+#    older first-party services with well-known app IDs (00000005-0000-0000-c000-000000000000 =
 #    Workflow, 00000002-0000-0ff1-ce00-000000000000 = Exchange Online, ...), which can carry
-#    another owner tenant or none
-#  * apps that Microsoft services create in your own tenant (by display name)
+#    another owner tenant or none. App IDs are unique across Entra ID, so these can't be spoofed.
+#  * apps that Microsoft services create in your own tenant (by display name; only for apps
+#    owned by your tenant, so another tenant's app can't claim to be one by its name)
 $MicrosoftPublisherTenantIds = @($MicrosoftTenantIds) + @(
     '47df5bb7-e6bc-4256-afb0-dd8c8e3c1ce8', # Microsoft (first-party apps)
     'cdc5aeea-15c5-4db6-b079-fcadd2505dc2'  # Microsoft (first-party apps)
 )
 $MicrosoftLegacyAppIdPattern = '^0{7}[0-9a-f]-0000-(0000-c000|0ff1-ce00)-0{12}$'
+$MicrosoftKnownApps = @{}
+$knownAppsPath = Join-Path $PSScriptRoot 'MicrosoftFirstPartyApps.csv'
+if (Test-Path $knownAppsPath) {
+    foreach ($row in Import-Csv $knownAppsPath) { if ($row.AppId) { $MicrosoftKnownApps[$row.AppId.ToLowerInvariant()] = $row.DisplayName } }
+}
 $MicrosoftServiceApps = @(
-    @{ Pattern = '^SharePoint Online Client Extensibility Web Application Principal( Helper)?$'
+    @{ Pattern = '^SharePoint Online (Client Extensibility Web Application Principal( Helper)?|Web Client Extensibility( Isolated)?)$'
        Reason = 'Created by SharePoint Online for SharePoint Framework (SPFx) solutions that call APIs. Deleting it breaks them: manage its permissions on the API access page of the SharePoint admin center instead.' }
     @{ Pattern = '^P2P Server$'
        Reason = 'Created by Entra ID for peer-to-peer device authentication (e.g. Remote Desktop to Entra-joined devices). Deleting it breaks that.' }
@@ -201,6 +217,8 @@ $MicrosoftServiceApps = @(
        Reason = 'Created by the Exchange hybrid configuration (dedicated hybrid application). Deleting it breaks hybrid features such as free/busy.' }
     @{ Pattern = '^(Proxy)?IdentityExperienceFramework$'
        Reason = 'Required by Azure AD B2C custom policies. Deleting it breaks sign-in through those policies.' }
+    @{ Pattern = '^\[Storage Account\] '
+       Reason = 'Created by Azure Files when Microsoft Entra Kerberos authentication is turned on for the storage account. Deleting it breaks identity-based access to the file shares.' }
 )
 
 # Signals that an app was created by Copilot Studio / Power Virtual Agents
@@ -222,15 +240,22 @@ function Get-MicrosoftAppInfo {
     param($Object, [string]$ObjectType)
     $appId = [string](Get-Prop $Object 'appId')
     $name = [string](Get-Prop $Object 'displayName')
+    $owner = ''
     if ($ObjectType -eq 'EnterpriseApp') {
         $owner = [string](Get-Prop $Object 'appOwnerOrganizationId')
         if ($owner -in $MicrosoftPublisherTenantIds) {
-            return @{ Kind = 'First-party'; Reason = "Microsoft first-party app (published by Microsoft tenant $owner). Microsoft manages it: don't delete it or change its permissions." }
+            return @{ Kind = 'First-party'; Reason = "Microsoft first-party app (published by Microsoft tenant $owner). Microsoft manages it: don't delete or disable it, or change its permissions." }
         }
     }
-    if ($appId -match $MicrosoftLegacyAppIdPattern) {
-        return @{ Kind = 'First-party'; Reason = 'Microsoft first-party service with a well-known app ID (e.g. Office 365 Workflow, Exchange Online, SharePoint Online). Microsoft manages it: don''t delete it.' }
+    $known = if ($appId) { $MicrosoftKnownApps[$appId.ToLowerInvariant()] } else { $null }
+    if ($known) {
+        return @{ Kind = 'First-party'; Reason = "Microsoft first-party app ($known). Microsoft manages it: don't delete or disable it, or change its permissions." }
     }
+    if ($appId -match $MicrosoftLegacyAppIdPattern) {
+        return @{ Kind = 'First-party'; Reason = 'Microsoft first-party service with a well-known app ID (e.g. Office 365 Workflow, Exchange Online, SharePoint Online). Microsoft manages it: don''t delete or disable it.' }
+    }
+    # Name rules only for apps that belong to this tenant
+    if ($ObjectType -eq 'EnterpriseApp' -and $owner -ne [string]$script:HomeTenantId) { return $null }
     foreach ($m in $MicrosoftServiceApps) {
         if ($name -match $m.Pattern) { return @{ Kind = 'Microsoft service'; Reason = $m.Reason } }
     }
@@ -621,6 +646,7 @@ if ($needConnect) {
     $context = Get-MgContext
 }
 Write-Verbose "Connected to tenant $($context.TenantId) as $($context.Account)$($context.AppName)"
+$script:HomeTenantId = [string]$context.TenantId
 
 #endregion
 
@@ -776,7 +802,10 @@ if ($Type -in 'All', 'EnterpriseApps') {
         $ownerOrg = [string](Get-Prop $sp 'appOwnerOrganizationId')
 
         if (-not $IncludeManagedIdentities -and $spType -eq 'ManagedIdentity') { $skipped++; continue }
-        if (-not $IncludeMicrosoftApps -and $ownerOrg -in $MicrosoftTenantIds) { $skipped++; continue }
+        if ($ExcludeMicrosoftApps) {
+            $msInfo = Get-MicrosoftAppInfo -Object $sp -ObjectType 'EnterpriseApp'
+            if ($msInfo -and $msInfo.Kind -eq 'First-party') { $skipped++; continue }
+        }
 
         $count++
         Write-Progress -Activity 'Enterprise applications' -Status "$count - $(Get-Prop $sp 'displayName')"
@@ -789,7 +818,7 @@ if ($Type -in 'All', 'EnterpriseApps') {
         }) })
     }
     Write-Progress -Activity 'Enterprise applications' -Completed
-    Write-Host "  $count enterprise applications found ($skipped excluded - use -IncludeMicrosoftApps / -IncludeManagedIdentities to include)."
+    Write-Host "  $count enterprise applications found ($skipped excluded - managed identities need -IncludeManagedIdentities$(if ($ExcludeMicrosoftApps) { ', Microsoft apps left out by -ExcludeMicrosoftApps' }))."
 }
 
 #endregion
